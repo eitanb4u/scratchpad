@@ -1,15 +1,17 @@
-/** Floating sticky notes and checklists: rendering, dragging, editing, and Bug's nudges. */
-import type { Item, ListItem, NoteColor, NoteItem } from './types';
-import { commit, seal, state } from './store';
+/** Floating cards (sticky notes, checklists, polaroids): rendering, dragging, editing, Bug's nudges. */
+import type { ImageItem, Item, ListItem, NoteColor, NoteItem } from './types';
+import { commit, flush, seal, state } from './store';
 import { t } from './i18n';
 import { h, keepOrder, pick, uid } from './util';
 import { icon } from './icons';
 import { centreOn, flyTo, toWorld, viewSize } from './camera';
 import { Spring, animate, clamp, reducedMotion } from './spring';
+import { prepare, store as storeImage, url as imageUrl } from './images';
+import { toast } from './ui';
 
 const COLORS: NoteColor[] = ['yellow', 'pink', 'blue', 'green', 'white'];
-const MIN_W = 170;
-const MAX_W = 640;
+/** How narrow / wide a card can be resized, by kind. */
+const LIMITS: Record<Item['kind'], [number, number]> = { note: [170, 640], list: [170, 640], image: [120, 1600] };
 
 interface View {
   el: HTMLElement;
@@ -22,7 +24,7 @@ let layer: HTMLElement;
 const views = new Map<string, View>();
 let selected: string | null = null;
 
-export const react = (what: 'deleted' | 'checked' | 'launch') =>
+export const react = (what: 'deleted' | 'checked' | 'launch' | 'photo') =>
   document.dispatchEvent(new CustomEvent('bug:react', { detail: what }));
 
 export function initItems(el: HTMLElement) {
@@ -41,7 +43,7 @@ export function render() {
     let v = views.get(it.id);
     if (!v || v.el.dataset.kind !== it.kind) {
       v?.el.remove();
-      v = it.kind === 'note' ? makeNote(it) : makeList(it);
+      v = it.kind === 'note' ? makeNote(it) : it.kind === 'list' ? makeList(it) : makeImage(it);
       views.set(it.id, v);
     }
     v.sync(it);
@@ -63,8 +65,8 @@ function place(el: HTMLElement, it: Item) {
 }
 
 /* ── Shared chrome: the little bar with colors + delete, the resize grip ── */
-function chrome(it: Item, extra: HTMLElement[] = []) {
-  const dots = COLORS.map((c) =>
+function chrome(it: Item, extra: HTMLElement[] = [], colours = true) {
+  const dots = (colours ? COLORS : []).map((c) =>
     h('button', {
       class: `swatch is-${c}`,
       type: 'button',
@@ -226,6 +228,46 @@ function makeList(it: ListItem): View {
   };
 }
 
+/** A polaroid: the picture, a strip of tape, and a caption you can type under it. */
+function makeImage(it: ImageItem): View {
+  const img = h('img', { class: 'photo-img', alt: '', draggable: 'false' }) as HTMLImageElement;
+  const frame = h('div', { class: 'photo-frame' }, img);
+  const caption = h('input', { class: 'photo-caption', type: 'text', dir: 'auto', maxlength: 300 }) as HTMLInputElement;
+  const { bar, grip } = chrome(it, [], false);
+  const body = h('div', { class: 'item-body' }, bar, frame, caption, grip);
+  const el = h('div', { class: 'item photo', 'data-id': it.id, 'data-kind': 'image' }, body);
+  img.addEventListener('dragstart', (e) => e.preventDefault());
+
+  caption.addEventListener('input', () =>
+    commit('text', () => ((find(it.id) as ImageItem).caption = caption.value), { merge: `caption:${it.id}` }),
+  );
+  caption.addEventListener('blur', seal);
+  caption.addEventListener('keydown', (e) => e.key === 'Enter' && caption.blur());
+
+  let shown = '';
+  wire(el, it.id, grip);
+  return {
+    el,
+    body,
+    sync(next) {
+      const n = next as ImageItem;
+      place(el, n);
+      frame.style.aspectRatio = `1 / ${n.aspect}`;
+      caption.placeholder = t.image.caption;
+      if (caption.value !== n.caption) caption.value = n.caption;
+      img.alt = n.caption;
+      if (shown !== n.image) {
+        shown = n.image;
+        void imageUrl(n.image).then((src) => {
+          if (shown !== n.image) return;
+          frame.classList.toggle('is-missing', !src);
+          if (src) img.src = src;
+        });
+      }
+    },
+  };
+}
+
 function addEntry(listId: string, after: number) {
   const id = uid();
   commit('item', () => (find(listId) as ListItem).entries.splice(after + 1, 0, { id, text: '', done: false }));
@@ -281,7 +323,7 @@ function wire(el: HTMLElement, id: string, grip: HTMLElement) {
       }
       const cur = find(id);
       if (!cur) return;
-      if (resizing) cur.w = clamp(ow + dx, MIN_W, MAX_W);
+      if (resizing) cur.w = clamp(ow + dx, ...LIMITS[cur.kind]);
       else {
         cur.x = ox + dx;
         cur.y = oy + dy;
@@ -347,7 +389,8 @@ function spawnPoint(w: number, hgt: number) {
   const { w: vw, h: vh } = viewSize();
   const c = toWorld(vw / 2, vh / 2);
   const taken = boxes();
-  const tl = toWorld(16, 90); // stay clear of the top bar
+  const barBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 60;
+  const tl = toWorld(16, barBottom + 24); // stay clear of the top bar
   const br = toWorld(vw - 16, vh - 110); // …and the dock
   const inView = (x: number, y: number) => x >= tl.x && x + w <= br.x && y >= tl.y && y + hgt <= br.y;
   const clear = (x: number, y: number) =>
@@ -370,17 +413,63 @@ function spawnPoint(w: number, hgt: number) {
   return { x: c.x - w / 2 + (Math.random() - 0.5) * 80, y: c.y - hgt / 2 + (Math.random() - 0.5) * 80 };
 }
 
-export function addNote() {
+export function addNote(text = '') {
   const w = 230;
   const p = spawnPoint(w, 150);
   const id = uid();
   const tilt = pick([-3, -2, -1.5, 1.5, 2, 3]);
   commit('item', (s) =>
-    s.items.push({ id, kind: 'note', x: p.x, y: p.y, w, r: tilt, color: pick(['yellow', 'pink', 'blue', 'green']), text: '' }),
+    s.items.push({ id, kind: 'note', x: p.x, y: p.y, w, r: tilt, color: pick(['yellow', 'pink', 'blue', 'green']), text }),
   );
   select(id);
   pop(id);
-  views.get(id)?.el.querySelector('textarea')?.focus({ preventScroll: true });
+  if (!text) views.get(id)?.el.querySelector('textarea')?.focus({ preventScroll: true });
+}
+
+/**
+ * Put pictures on the mat: at `at` (screen point, for drag & drop) or in a free spot.
+ * Several at once fan out a little, like a handful of photos dropped on a desk.
+ */
+export async function addImages(files: File[], at?: { x: number; y: number }) {
+  let n = 0;
+  let last = '';
+  for (const file of files) {
+    let ready;
+    try {
+      ready = await prepare(file);
+    } catch {
+      toast(t.image.failed);
+      continue;
+    }
+    let imageId: string;
+    try {
+      imageId = await storeImage(ready.blob);
+    } catch {
+      toast(t.toast.saveFailed, undefined, 8000);
+      return;
+    }
+    const aspect = ready.h / ready.w;
+    // A comfortable size: never wider than 340 or taller than ~420, never tiny.
+    const w = Math.round(clamp(Math.min(ready.w, 340, 420 / aspect), 140, 340));
+    const hgt = w * aspect + 64; // frame + caption strip
+    let p: { x: number; y: number };
+    if (at) {
+      const c = toWorld(at.x, at.y);
+      p = { x: c.x - w / 2 + n * 28, y: c.y - hgt / 2 + n * 28 };
+    } else p = spawnPoint(w, hgt);
+    const id = uid();
+    commit('item', (s) =>
+      s.items.push({ id, kind: 'image', x: p.x, y: p.y, w, r: pick([-3, -2, -1, 1, 2, 3]), color: 'white', image: imageId, aspect, caption: '' }),
+    );
+    pop(id);
+    last = id;
+    n++;
+  }
+  if (last) {
+    select(last);
+    react('photo');
+    void flush(); // save now, so the picture is never stored without a card pointing at it
+  }
 }
 
 export function addList() {

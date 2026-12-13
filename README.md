@@ -1,6 +1,6 @@
 # Scratchpad · Bug's home
 
-A scratchpad that runs in your browser: floating sticky notes, checklists, a whiteboard you draw on with the mouse, and a launcher for the apps and websites you use most.
+A scratchpad that runs in your browser: floating sticky notes, checklists, pictures, a whiteboard you draw on with the mouse, as many boards as you like, and a launcher for the apps and websites you use most.
 
 It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitanmakes.com). This is his home. He wanders around, pushes your notes off the desk, chases your pen while you draw and naps on a note when you're away.
 
@@ -11,7 +11,9 @@ It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitan
 ## What's inside
 
 - **Endless cutting mat.** Pan by dragging the empty mat (or holding Space), zoom with the mouse wheel. Four mat colours: green, graphite, blue, clay.
-- **Sticky notes.** Five paper colours, drag them anywhere, resize from the corner.
+- **Boards.** Keep separate boards for separate things (Hardware, Work, Ideas…) as tabs at the top. Click a tab to switch, double-click to rename, right-click to delete, ＋ to add one. `Ctrl+←` / `Ctrl+→` flips through them. Each board remembers where you were looking. The launcher is the same on every board.
+- **Sticky notes.** Five paper colours, drag them anywhere, resize from the corner. Paste text on the mat and it becomes a note.
+- **Pictures.** Add photos and screenshots as polaroids with a caption: use the picture button, drag files onto the mat, or paste with `Ctrl+V`. Big pictures are scaled down to 2000px on the long side to save space; small ones are kept as they are.
 - **Checklists.** Enter adds an item, Backspace on an empty item removes it, and one click clears everything you've ticked off.
 - **Whiteboard.** Pen, highlighter, eraser, boxes, circles and arrows, in eight colours and four sizes. Hold Shift for straight lines, squares and circles. Undo and redo cover everything.
 - **Launcher dock.** Your sites and desktop apps, one click away. Right-click a tile to open it in the browser instead, edit it or remove it. Press ✎ to reorder tiles by dragging.
@@ -48,9 +50,9 @@ Some apps, like the ChatGPT and Gemini desktop apps, don't register an app link.
 
 ## Backups
 
-Your board lives in this browser on this device. To move it to another computer or browser, or just to be safe, open **Menu → Save backup file**, then **Load backup file** on the other side. A backup is a plain `.json` file.
+Your boards live in this browser on this device. To move them to another computer or browser, or just to be safe, open **Menu → Save backup file**, then **Load backup file** on the other side. A backup is one `.json` file with all your boards, pictures and launcher tiles. Loading one replaces everything that's there. Backups from older versions (before boards) still load.
 
-Clearing your browser's site data deletes the board, so keep a backup.
+Clearing your browser's site data deletes your boards, so keep a backup.
 
 ## Keyboard shortcuts
 
@@ -58,12 +60,14 @@ Clearing your browser's site data deletes the board, so keep a backup.
 | --- | --- |
 | `V` `P` `H` `E` | Select, pen, highlighter, eraser |
 | `R` `O` `A` | Box, circle, arrow |
-| `N` / `L` | New note / new list |
+| `N` / `L` / `I` | New note / list / picture |
+| `Ctrl+V` | Paste a picture or text |
+| `Ctrl+←` / `Ctrl+→` | Previous / next board |
 | Space + drag | Pan |
 | Wheel, Ctrl + wheel | Zoom |
 | `0` / `1` | Reset zoom / show everything |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
-| `Delete` | Delete the selected note or list |
+| `Delete` | Delete the selected card |
 | `Esc` | Stop editing / back to select |
 
 ## Run it locally
@@ -83,7 +87,9 @@ It's plain TypeScript, with no framework, built with [Vite](https://vite.dev):
 | `src/defaults.ts` | Starting launcher and welcome board |
 | `src/i18n.ts` | All text, in English and Hebrew |
 | `src/cat.ts` | Bug |
-| `src/items.ts` | Notes and lists |
+| `src/items.ts` | Notes, lists and pictures |
+| `src/boards.ts` | Board tabs |
+| `src/images.ts` | Storing and shrinking pictures |
 | `src/ink.ts` | Drawing |
 | `src/dock.ts` | The launcher |
 | `src/store.ts` | Saving, undo/redo |
@@ -91,7 +97,7 @@ It's plain TypeScript, with no framework, built with [Vite](https://vite.dev):
 
 ## Privacy
 
-- Your notes, lists, drawings and launcher never leave your browser.
+- Your notes, lists, pictures, drawings and launcher never leave your browser.
 - To show site icons on the dock, the page loads each launcher site's icon from Google's icon service (`gstatic.com`), which tells Google which sites are in your launcher. To stop that, turn off **Menu → Show site icons** and tiles show a coloured letter or an emoji instead.
 
 ## Credits

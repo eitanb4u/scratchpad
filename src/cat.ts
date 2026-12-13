@@ -18,7 +18,6 @@ import { pick } from './util';
 
 const FEET = 70 / 80; // where his paws touch the mat, as a share of his height
 const NAP_AFTER = 45000;
-const TOP = 78; // clear of the top bar
 const BOTTOM = 104; // clear of the dock
 
 type Box = { l: number; t: number; r: number; b: number };
@@ -124,10 +123,12 @@ export function initBug(layer: HTMLElement) {
     facing = dir;
     cat.classList.toggle('is-left', dir < 0);
   };
+  // Stay clear of the top bar (one or two rows, depending on the window width).
+  const top = () => (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 60) + 14;
   const bounds = () => ({
     minX: w / 2 + 8,
     maxX: innerWidth - w / 2 - 8,
-    minY: TOP + h * FEET,
+    minY: top() + h * FEET,
     maxY: innerHeight - BOTTOM,
   });
   const rect = (el: Element): Box => {
@@ -229,7 +230,7 @@ export function initBug(layer: HTMLElement) {
   }
 
   /* ── Choosing what to do ── */
-  const onScreen = (r: Box) => r.l >= 0 && r.r <= innerWidth && r.t >= TOP - 10 && r.b <= innerHeight - 40;
+  const onScreen = (r: Box) => r.l >= 0 && r.r <= innerWidth && r.t >= top() - 24 && r.b <= innerHeight - 40;
   const editingIn = (el: HTMLElement) => el.contains(document.activeElement);
 
   function pickNote(): { id: string; el: HTMLElement } | null {
@@ -514,6 +515,22 @@ export function initBug(layer: HTMLElement) {
       say(pick(t.bug.checked), 1800);
     }
     if (what === 'launch' && Math.random() < 0.3) say(t.bug.launch, 1800);
+    if (what === 'photo' && Math.random() < 0.5) {
+      hop();
+      say(pick(t.bug.photo), 2000);
+    }
+  });
+  // A different board: whatever he was napping on or shoving is gone. He follows you over.
+  document.addEventListener('board:switch', (e) => {
+    if (mode === 'off') return;
+    perch = null;
+    lastPush = '';
+    const created = (e as CustomEvent<{ created: boolean }>).detail?.created;
+    if (mode === 'roam' && !held) {
+      chasing = false;
+      start();
+    } else wake(true);
+    if (created && Math.random() < 0.6) say(pick(t.bug.newBoard), 2000);
   });
   // You grabbed the note he was about to shove: he gives up on it.
   document.addEventListener('item:grab', (e) => {

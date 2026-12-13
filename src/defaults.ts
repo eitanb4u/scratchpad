@@ -9,7 +9,7 @@
  *          app links your Windows PC has.
  *  icon  – optional emoji or 1–2 letters; leave it out to use the site's own icon
  */
-import type { LaunchLink, State } from './types';
+import type { LaunchLink, Saved } from './types';
 import { t } from './i18n';
 import { uid } from './util';
 
@@ -29,27 +29,35 @@ export const DEFAULT_LINKS: Omit<LaunchLink, 'id'>[] = [
   { name: 'TikTok', url: 'https://www.tiktok.com' },
 ];
 
-/** A fresh Scratchpad: Bug's welcome note, a small checklist and the default launcher. */
-export function freshState(lang: State['settings']['lang']): State {
+/** A fresh Scratchpad: one board with Bug's welcome note and a small checklist, plus the default launcher. */
+export function freshState(lang: Saved['settings']['lang']): Saved {
+  const id = uid();
   return {
-    v: 1,
-    items: [
-      { id: uid(), kind: 'note', x: -330, y: -170, w: 240, r: -2.5, color: 'yellow', text: t.starter.welcome },
+    v: 2,
+    boards: [
       {
-        id: uid(),
-        kind: 'list',
-        x: 50,
-        y: -140,
-        w: 280,
-        r: 1.5,
-        color: 'white',
-        title: t.starter.listTitle,
-        entries: t.starter.list.map((text) => ({ id: uid(), text, done: false })),
+        id,
+        name: t.boards.first,
+        items: [
+          { id: uid(), kind: 'note', x: -330, y: -170, w: 240, r: -2.5, color: 'yellow', text: t.starter.welcome },
+          {
+            id: uid(),
+            kind: 'list',
+            x: 50,
+            y: -140,
+            w: 280,
+            r: 1.5,
+            color: 'white',
+            title: t.starter.listTitle,
+            entries: t.starter.list.map((text) => ({ id: uid(), text, done: false })),
+          },
+        ],
+        ink: [],
+        camera: { x: 0, y: 0, z: 1 }, // main.ts frames the welcome notes on first run
       },
     ],
-    ink: [],
+    active: id,
     links: DEFAULT_LINKS.map((l) => ({ ...l, id: uid() })),
-    camera: { x: 0, y: 0, z: 1 }, // main.ts centres the world on first run
     settings: { lang, mat: 'green', bug: 'lively', siteIcons: true },
   };
 }

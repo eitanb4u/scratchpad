@@ -1,21 +1,27 @@
 /**
  * The one source of truth, plus undo/redo and saving to this device (IndexedDB).
- * Everything that changes the board goes through `commit`, so it is undoable and saved.
+ * Everything that changes a board goes through `commit`, so it is undoable and saved.
+ * Each board keeps its own undo history.
  */
-import type { Board, State } from './types';
+import type { Board, BoardData, Saved, State } from './types';
+import * as idb from './idb';
 
 type Listener = (why: string) => void;
 
-const DB = 'bug-scratchpad';
-const STORE = 'kv';
+const LEGACY_KEY = 'bug-scratchpad'; // localStorage fallback
 const KEY = 'state';
 const HISTORY_MAX = 100;
 
 export let state: State;
 const listeners = new Set<Listener>();
 
-let past: string[] = [];
-let future: string[] = [];
+type History = { past: string[]; future: string[] };
+const histories = new Map<string, History>();
+const hist = () => {
+  let h = histories.get(state.active);
+  if (!h) histories.set(state.active, (h = { past: [], future: [] }));
+  return h;
+};
 let lastKey = '';
 let lastAt = 0;
 
@@ -29,25 +35,39 @@ function restore(snap: string) {
 export const on = (fn: Listener) => (listeners.add(fn), () => listeners.delete(fn));
 export const emit = (why: string) => listeners.forEach((fn) => fn(why));
 
-export function init(s: State) {
+export const activeBoard = (): BoardData => state.boards.find((b) => b.id === state.active) ?? state.boards[0]!;
+
+/**
+ * Takes saved data and makes it the live state. `items`, `ink` and `camera` become
+ * shortcuts to the active board; they're not enumerable, so they're never saved twice.
+ */
+export function init(saved: Saved) {
+  const s = saved as State;
+  for (const key of ['items', 'ink', 'camera'] as const)
+    Object.defineProperty(s, key, {
+      configurable: true,
+      enumerable: false,
+      get: () => activeBoard()[key],
+      set: (v) => ((activeBoard() as unknown as Record<string, unknown>)[key] = v),
+    });
   state = s;
 }
 
 /**
- * Change the state. Board changes (notes, lists, ink) are undoable; pass `undo: false`
- * for things like the camera or settings. `merge` coalesces a burst of edits with the same
- * key (typing in one note) into a single undo step.
+ * Change the state. Board changes (notes, lists, images, ink) are undoable; pass
+ * `undo: false` for the camera, settings, launcher or board list. `merge` coalesces a
+ * burst of edits with the same key (typing in one note) into a single undo step.
  */
 export function commit(why: string, fn: (s: State) => void, opts: { undo?: boolean; merge?: string } = {}) {
-  const undoable = opts.undo !== false;
-  if (undoable) {
+  if (opts.undo !== false) {
+    const h = hist();
     const now = performance.now();
     const merging = opts.merge && opts.merge === lastKey && now - lastAt < 1500;
     if (!merging) {
-      past.push(snapshot());
-      if (past.length > HISTORY_MAX) past.shift();
+      h.past.push(snapshot());
+      if (h.past.length > HISTORY_MAX) h.past.shift();
     }
-    future = [];
+    h.future = [];
     lastKey = opts.merge ?? '';
     lastAt = now;
   }
@@ -59,13 +79,14 @@ export function commit(why: string, fn: (s: State) => void, opts: { undo?: boole
 /** Break any running merge, so the next edit starts its own undo step. */
 export const seal = () => (lastKey = '');
 
-export const canUndo = () => past.length > 0;
-export const canRedo = () => future.length > 0;
+export const canUndo = () => hist().past.length > 0;
+export const canRedo = () => hist().future.length > 0;
 
 export function undo() {
-  const snap = past.pop();
+  const h = hist();
+  const snap = h.past.pop();
   if (!snap) return false;
-  future.push(snapshot());
+  h.future.push(snapshot());
   restore(snap);
   seal();
   emit('history');
@@ -74,9 +95,10 @@ export function undo() {
 }
 
 export function redo() {
-  const snap = future.pop();
+  const h = hist();
+  const snap = h.future.pop();
   if (!snap) return false;
-  past.push(snapshot());
+  h.past.push(snapshot());
   restore(snap);
   seal();
   emit('history');
@@ -84,31 +106,26 @@ export function redo() {
   return true;
 }
 
-/* ── Saving to this device ── */
-
-let dbp: Promise<IDBDatabase> | null = null;
-function db() {
-  dbp ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return dbp;
+/** Make another board the active one. */
+export function switchTo(id: string) {
+  if (id === state.active || !state.boards.some((b) => b.id === id)) return;
+  seal();
+  state.active = id;
+  emit('board');
+  save();
 }
+
+export const forgetHistory = (boardId?: string) => (boardId ? histories.delete(boardId) : histories.clear());
+
+/* ── Saving to this device ── */
 
 export async function load(): Promise<unknown> {
   try {
-    const d = await db();
-    return await new Promise((resolve, reject) => {
-      const req = d.transaction(STORE).objectStore(STORE).get(KEY);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
+    return await idb.get('kv', KEY);
   } catch {
     // Private windows / blocked storage: fall back to localStorage.
     try {
-      const raw = localStorage.getItem(DB);
+      const raw = localStorage.getItem(LEGACY_KEY);
       return raw ? JSON.parse(raw) : undefined;
     } catch {
       return undefined;
@@ -118,7 +135,7 @@ export async function load(): Promise<unknown> {
 
 let saveTimer = 0;
 let saving: Promise<void> = Promise.resolve();
-export let onSaveError: () => void = () => {};
+let onSaveError: () => void = () => {};
 export const setSaveErrorHandler = (fn: () => void) => (onSaveError = fn);
 
 function save() {
@@ -126,22 +143,18 @@ function save() {
   saveTimer = window.setTimeout(flush, 350);
 }
 
+/** Plain copy of what gets saved (no live shortcuts). */
+export const saved = (): Saved => JSON.parse(JSON.stringify(state)) as Saved;
+
 export function flush() {
   clearTimeout(saveTimer);
-  const data = JSON.parse(JSON.stringify(state)) as State;
+  const data = saved();
   saving = saving.then(async () => {
     try {
-      const d = await db();
-      await new Promise<void>((resolve, reject) => {
-        const tx = d.transaction(STORE, 'readwrite');
-        tx.objectStore(STORE).put(data, KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
+      await idb.put('kv', KEY, data);
     } catch {
       try {
-        localStorage.setItem(DB, JSON.stringify(data));
+        localStorage.setItem(LEGACY_KEY, JSON.stringify(data));
       } catch {
         onSaveError();
       }
@@ -150,13 +163,14 @@ export function flush() {
   return saving;
 }
 
-/** Replace everything (backup import). Undoable for the board part. */
-export function replaceAll(next: State) {
-  commit('import', (s) => {
-    s.items = next.items;
-    s.ink = next.ink;
-    s.links = next.links;
-    s.settings = next.settings;
-    s.camera = next.camera;
-  });
+/** Replace everything (loading a backup). Undo history is dropped: the boards are new. */
+export function replaceAll(next: Saved) {
+  forgetHistory();
+  seal();
+  state.boards = next.boards;
+  state.active = next.active;
+  state.links = next.links;
+  state.settings = next.settings;
+  emit('import');
+  save();
 }

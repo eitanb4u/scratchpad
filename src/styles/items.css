@@ -229,3 +229,66 @@
 }
 .item:hover .item-resize,
 .item.is-selected .item-resize { opacity: 1; }
+
+/* ── Polaroid ── */
+.photo .item-body {
+  padding: 12px 12px 0;
+  border-radius: 3px;
+  background: #fdfdfb;
+  color: var(--ink);
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.12),
+    0 12px 24px -12px rgb(0 0 0 / 0.5);
+}
+.photo .item-body::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 70px;
+  height: 22px;
+  translate: -50% 0;
+  rotate: 2deg;
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  z-index: 1;
+}
+.photo-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1px;
+  background: #e9e7e1;
+}
+.photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.photo-frame.is-missing { background: repeating-linear-gradient(45deg, #eee, #eee 8px, #e2e2e2 8px, #e2e2e2 16px); }
+.photo-frame.is-missing .photo-img { display: none; }
+.photo-caption {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: #3a3a3c;
+  cursor: inherit;
+}
+.photo-caption:focus { cursor: text; }
+.photo-caption::placeholder { color: transparent; }
+.photo:hover .photo-caption::placeholder,
+.photo-caption:focus::placeholder { color: var(--ink-3); font-weight: 500; }
+/* the hover bar floats over the picture, so give it a backing */
+.photo .item-bar { top: 18px; inset-inline: 18px; justify-content: flex-end; }
+.photo .item-btn { background: rgb(255 255 255 / 0.85); color: var(--ink-2); box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.photo .item-resize::after { border-color: var(--ink-3); }

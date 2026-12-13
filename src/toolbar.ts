@@ -5,11 +5,12 @@ import { icon, BUG_FACE } from './icons';
 import { commit, state, undo, redo, canUndo, canRedo, on } from './store';
 import { brush, INK_COLORS, INK_SIZES, inkBoxes, type Tool } from './ink';
 import { currentTool, onTool, setTool } from './board';
-import { addList, addNote, boxes, remove, selectedId } from './items';
+import { addImages, addList, addNote, boxes, remove, selectedId } from './items';
+import { cycle, tabsElement } from './boards';
 import { zoomBy, resetZoom, fitAll, onCamera } from './camera';
 import { popover, toast, confirmDialog } from './ui';
-import { download, pickFile, sanitize } from './backup';
-import { replaceAll } from './store';
+import { download, pickFile, restoreImages, sanitize } from './backup';
+import { replaceAll, saved } from './store';
 import type { BugMode, Lang, MatColor } from './types';
 
 const REPO = 'https://github.com/eitanb4u/scratchpad';
@@ -66,6 +67,7 @@ export function build() {
     h('span', { class: 'tb-sep' }),
     actionBtn(`${t.tools.note} (N)`, 'note', addNote, { class: 'tb-btn tb-add' }),
     actionBtn(`${t.tools.list} (L)`, 'list', addList, { class: 'tb-btn tb-add' }),
+    actionBtn(`${t.tools.image} (I)`, 'image', pickImages, { class: 'tb-btn tb-add' }),
     h('span', { class: 'tb-sep' }),
     actionBtn(`${t.tools.undo} (Ctrl+Z)`, 'undo', () => undo(), { 'data-undo': '' }),
     actionBtn(`${t.tools.redo} (Ctrl+Y)`, 'redo', () => redo(), { 'data-redo': '' }),
@@ -118,7 +120,7 @@ export function build() {
   popover(menuBtn, panel);
   const right = h('div', { class: 'top-right' }, zoom, h('div', { class: 'pill menu-wrap' }, menuBtn, panel));
 
-  host.append(brand, h('div', { class: 'top-center' }, tools, brushBar), right);
+  host.append(h('div', { class: 'top-left' }, brand, tabsElement()), h('div', { class: 'top-center' }, tools, brushBar), right);
   syncTool(currentTool());
   syncBrush();
   syncHistory();
@@ -193,8 +195,7 @@ function menuPanel() {
     ),
     h('p', { class: 'menu-label menu-group' }, t.menu.backup),
     item('download', t.menu.export, () => {
-      download(state);
-      toast(t.toast.exported);
+      void download(saved()).then(() => toast(t.toast.exported));
     }),
     item('upload', t.menu.import, importBackup),
     h('hr'),
@@ -210,6 +211,7 @@ async function importBackup() {
   const next = sanitize(raw, state);
   if (!next) return toast(t.toast.badFile);
   if (!(await confirmDialog(t.confirm.import))) return;
+  await restoreImages(raw);
   replaceAll(next);
   setLang(next.settings.lang);
   rebuildAll();
@@ -242,6 +244,15 @@ function showShortcuts() {
 }
 
 export const showAll = () => fitAll([...boxes(), ...inkBoxes()]);
+
+function pickImages() {
+  const input = h('input', { type: 'file', accept: 'image/*', multiple: true }) as HTMLInputElement;
+  input.addEventListener('change', () => {
+    const files = [...(input.files ?? [])];
+    if (files.length) void addImages(files);
+  });
+  input.click();
+}
 
 /* ── Keeping the buttons in step ── */
 function syncTool(tool: Tool) {
@@ -278,6 +289,7 @@ function shortcuts() {
     KeyA: () => setTool('arrow'),
     KeyN: addNote,
     KeyL: addList,
+    KeyI: pickImages,
     Digit0: resetZoom,
     Numpad0: resetZoom,
     Digit1: showAll,
@@ -295,6 +307,13 @@ function shortcuts() {
       e.preventDefault();
       if (e.shiftKey) redo();
       else undo();
+      return;
+    }
+    if (mod && (k === 'ArrowRight' || k === 'ArrowLeft') && !typing(e)) {
+      e.preventDefault();
+      // "Next" is further along the reading direction: to the left in Hebrew.
+      const forward = (k === 'ArrowRight') !== (document.documentElement.dir === 'rtl');
+      cycle(forward ? 1 : -1);
       return;
     }
     if (mod && k === 'KeyY' && !typing(e)) {

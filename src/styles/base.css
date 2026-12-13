@@ -6,7 +6,7 @@ html,
 body {
   margin: 0;
   height: 100%;
-  overflow: hidden;
+  overflow: clip; /* the page itself never scrolls; only the camera moves */
   overscroll-behavior: none;
 }
 

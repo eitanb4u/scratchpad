@@ -5,7 +5,7 @@
   inset-inline: 12px;
   z-index: 40;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
   gap: 10px;
   pointer-events: none;
@@ -24,8 +24,9 @@
   box-shadow: var(--shadow-pop);
 }
 
+.top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand {
-  justify-self: start;
+  flex: none;
   gap: 10px;
   padding: 5px 14px 5px 6px;
   text-decoration: none;
@@ -40,6 +41,55 @@
 .brand-text small { font-size: 11.5px; color: var(--ink-2); font-weight: 500; }
 
 .top-center { display: grid; justify-items: center; gap: 8px; }
+
+/* ── Board tabs ── */
+.tabs {
+  min-width: 0;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 34px;
+  max-width: 180px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.tab-name { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tab:hover { background: var(--paper-2); color: var(--ink); }
+.tab[aria-selected='true'] { background: var(--ink); color: #fff; }
+.tab-rename {
+  width: 130px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+  outline: 2px solid var(--blue);
+}
+.tab-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--ink-2);
+}
+.tab-add .i { width: 18px; height: 18px; }
+.tab-add:hover { background: var(--paper-2); color: var(--ink); }
 .tools { max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; }
 .top-right { justify-self: end; display: flex; gap: 8px; align-items: start; }
 
@@ -260,9 +310,18 @@ kbd {
   .brand-text { display: none; }
   .brand { padding: 5px !important; }
 }
-@media (max-width: 760px) {
-  .topbar { grid-template-columns: auto 1fr; }
+/* Not enough width for everything in one row: tools move to a second row. */
+@media (max-width: 1100px) {
+  .topbar { grid-template-columns: minmax(0, 1fr) auto; }
   .top-center { grid-column: 1 / -1; grid-row: 2; }
   .top-right { grid-column: 2; grid-row: 1; }
+  .tab { max-width: 140px; padding: 0 10px; }
+}
+@media (max-width: 760px) {
   .zoom { display: none; }
+}
+/* Phones: every tool stays visible, in two rows, instead of hiding off the edge. */
+@media (max-width: 560px) {
+  .tools { flex-wrap: wrap; justify-content: center; row-gap: 2px; }
+  .tools .tb-btn { min-width: 34px; height: 34px; }
 }

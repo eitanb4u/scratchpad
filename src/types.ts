@@ -31,7 +31,21 @@ export interface ListItem {
   entries: ListEntry[];
 }
 
-export type Item = NoteItem | ListItem;
+/** A picture in a polaroid frame. The image itself lives in IndexedDB (see images.ts). */
+export interface ImageItem {
+  id: string;
+  kind: 'image';
+  x: number;
+  y: number;
+  w: number;
+  r: number;
+  color: NoteColor; // unused for images, kept so every item has the same shape
+  image: string; // id of the stored image
+  aspect: number; // height / width
+  caption: string;
+}
+
+export type Item = NoteItem | ListItem | ImageItem;
 
 export interface Stroke {
   id: string;
@@ -89,9 +103,26 @@ export interface Board {
   ink: Ink[];
 }
 
-export interface State extends Board {
-  v: 1;
-  links: LaunchLink[];
+/** One named board: its own notes, drawings and camera. */
+export interface BoardData extends Board {
+  id: string;
+  name: string;
   camera: Camera;
+}
+
+/** What gets saved (and what a backup file holds, plus its images). */
+export interface Saved {
+  v: 2;
+  boards: BoardData[];
+  active: string;
+  links: LaunchLink[];
   settings: Settings;
+}
+
+/**
+ * The live state. `items`, `ink` and `camera` always point at the active board
+ * (store.ts wires them up), so most code never has to think about boards.
+ */
+export interface State extends Saved, Board {
+  camera: Camera;
 }
