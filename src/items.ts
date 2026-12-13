@@ -256,10 +256,11 @@ function makeText(it: TextItem): View {
   const el = h('div', { class: 'item text', 'data-id': it.id, 'data-kind': 'text' }, body);
   const mirror = () => (sizer.dataset.value = `${field.value} `);
 
-  field.addEventListener('input', () => {
-    mirror();
-    commit('text', () => ((find(it.id) as TextItem).text = field.value), { merge: `text:${it.id}` });
-  });
+  field.addEventListener('input', () =>
+    keepStart(it.id, () =>
+      commit('text', () => ((find(it.id) as TextItem).text = field.value), { merge: `text:${it.id}` }),
+    ),
+  );
   field.addEventListener('focus', () => select(it.id));
   field.addEventListener('blur', () => {
     seal();
@@ -296,7 +297,45 @@ export function addText(sx: number, sy: number) {
     { merge: `text:${id}` },
   );
   select(id);
-  views.get(id)?.el.querySelector('textarea')?.focus({ preventScroll: true });
+  const el = views.get(id)?.el;
+  const field = el?.querySelector('textarea');
+  // Writing right-to-left (Hebrew): the box starts with its right edge at the click.
+  const cur = find(id);
+  if (el && field && cur && isRtl(cur)) {
+    cur.x = p.x + 4 - el.offsetWidth;
+    place(el, cur);
+  }
+  field?.focus({ preventScroll: true });
+}
+
+/**
+ * Which way a text runs, decided like the browser's dir="auto": by its first letter.
+ * Hebrew/Arabic → right to left; no letters yet → the page's own direction.
+ */
+const STRONG = /([A-Za-z\u00C0-\u02AF\u0370-\u052F])|([\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])/;
+function isRtl(it: Item) {
+  const m = it.kind === 'text' ? STRONG.exec(it.text) : null;
+  return m ? !!m[2] : document.documentElement.dir === 'rtl';
+}
+
+/**
+ * Text grows from the edge where writing starts: the left edge for English, the right
+ * edge for Hebrew. Run `change`, then slide the text so that edge stays where it was.
+ * (Positions are part of the same undo step as the change.)
+ */
+function keepStart(id: string, change: () => void) {
+  const el = views.get(id)?.el;
+  const before = find(id);
+  if (!el || !before) return change();
+  const w0 = el.offsetWidth; // still the old width: the box resizes when the change renders
+  const start = isRtl(before) ? before.x + w0 : before.x;
+  change();
+  const cur = find(id);
+  if (!cur || !el.isConnected) return;
+  const x = isRtl(cur) ? start - el.offsetWidth : start;
+  if (Math.abs(x - cur.x) < 0.5) return;
+  cur.x = x;
+  place(el, cur);
 }
 
 /** The brush bar was used while writing: restyle the text being edited. */
@@ -304,7 +343,9 @@ export function restyleEditingText() {
   const el = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.item.text');
   const id = el?.dataset.id;
   if (!id || !find(id)) return;
-  commit('item', () => Object.assign(find(id)!, { ink: brush.color, size: textSize(brush.size) }), { merge: `style:${id}` });
+  keepStart(id, () =>
+    commit('item', () => Object.assign(find(id)!, { ink: brush.color, size: textSize(brush.size) }), { merge: `style:${id}` }),
+  );
 }
 
 /** A polaroid: the picture, a strip of tape, and a caption you can type under it. */
