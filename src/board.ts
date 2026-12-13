@@ -30,11 +30,12 @@ export function initBoard(el: HTMLElement) {
   mat = el;
   setTool('hand');
 
-  // Select tool: drawings sit above the cards, so a press on a line picks the drawing.
+  // Hand and Select: a press on a drawing's line picks that drawing up, the same way a card is
+  // picked up. Drawings sit above the cards, so they get the press first.
   mat.addEventListener(
     'pointerdown',
     (e) => {
-      if (tool !== 'select' || e.button !== 0 || spaceHeld || (e.pointerType === 'touch' && touches.size)) return;
+      if (!isPickTool(tool) || e.button !== 0 || spaceHeld || (e.pointerType === 'touch' && touches.size)) return;
       const target = e.target as HTMLElement;
       if (target.closest('button, .sel-bar, textarea:focus, input:focus')) return;
       const w = toWorld(e.clientX, e.clientY);
@@ -43,12 +44,29 @@ export function initBoard(el: HTMLElement) {
       e.stopPropagation();
       e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur?.();
-      if (e.shiftKey || e.ctrlKey || e.metaKey) return togglePicked(id);
+      if (tool === 'select' && (e.shiftKey || e.ctrlKey || e.metaKey)) return togglePicked(id);
       if (!isPicked(id)) setSelection([id]);
       dragGroup(e, () => setSelection([id]));
     },
     { capture: true },
   );
+
+  // Show a grab hand over a drawing you could pick up (checked once per frame at most).
+  let hoverRaf = 0;
+  let hoverAt = { x: 0, y: 0 };
+  const clearHover = () => mat.classList.remove('over-ink');
+  mat.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || !isPickTool(tool) || e.buttons) return;
+    hoverAt = { x: e.clientX, y: e.clientY };
+    if (hoverRaf) return;
+    hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
+      const w = toWorld(hoverAt.x, hoverAt.y);
+      mat.classList.toggle('over-ink', isPickTool(tool) && !!inkAt(w.x, w.y, 6 / state.camera.z));
+    });
+  });
+  mat.addEventListener('pointerleave', clearHover);
+  onTool(clearHover);
 
   const touches = new Map<number, { x: number; y: number }>();
   let session: { move: (e: PointerEvent) => void; end: (cancel?: boolean) => void } | null = null;

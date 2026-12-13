@@ -66,6 +66,7 @@
 /* Cursors per tool */
 .mat.tool-hand { cursor: grab; }
 .mat.tool-select { cursor: default; }
+.mat.over-ink { cursor: grab; }
 .mat.tool-pen,
 .mat.tool-marker,
 .mat.tool-rect,

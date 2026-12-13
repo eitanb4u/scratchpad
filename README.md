@@ -17,7 +17,7 @@ It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitan
 - **Pictures.** Add photos and screenshots as polaroids with a caption: use the picture button, drag files onto the mat, or paste with `Ctrl+V`. Big pictures are scaled down to 2000px on the long side to save space; small ones are kept as they are.
 - **Checklists.** Enter adds an item, Backspace on an empty item removes it, and one click clears everything you've ticked off.
 - **Select many things at once.** Pick the select tool (`V`) and drag a box over the mat: everything it touches gets picked, cards and drawings alike. Shift+click adds or removes one thing, `Ctrl+A` picks the whole board. Drag any picked thing to move the whole group, or press `Delete` (or the bin on the group's bar) to remove them all in one step. One undo brings them back.
-- **Whiteboard.** Pen, highlighter, eraser, boxes, circles and arrows, in eight colours and four sizes. Hold Shift for straight lines, squares and circles. Undo and redo cover everything.
+- **Whiteboard.** Pen, highlighter, eraser, boxes, circles and arrows, in eight colours and four sizes. Hold Shift for straight lines, squares and circles. Grab any drawing by its line with the hand or select tool to move it, or press `Delete` to remove it. Undo and redo cover everything.
 - **Launcher dock.** Your sites and desktop apps, one click away. Right-click a tile to open it in the browser instead, edit it or remove it. Press ✎ to reorder tiles by dragging.
 - **Bug.** Lively, calm, sits still, or out exploring (hidden). Click him to say hi, or drag him to carry him.
 - **English and Hebrew,** with a full right-to-left layout.
