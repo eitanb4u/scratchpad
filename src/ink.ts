@@ -3,9 +3,12 @@ import type { Ink, Shape, Stroke } from './types';
 import { commit, state } from './store';
 import { toWorld } from './camera';
 import { keepOrder, uid } from './util';
+import { isPicked, onSelection } from './selection';
 
 export type DrawTool = 'pen' | 'marker' | 'eraser' | 'rect' | 'ellipse' | 'arrow';
-export type Tool = 'select' | 'text' | DrawTool;
+export type Tool = 'hand' | 'select' | 'text' | DrawTool;
+/** Tools that pick up and move cards (the rest draw or write). */
+export const isPickTool = (t: Tool) => t === 'hand' || t === 'select';
 
 export const INK_COLORS = ['#ffffff', '#1d1d1f', '#ffd43b', '#f5a352', '#ff5f57', '#4dabf7', '#f783ac', '#8ce99a'];
 export const INK_SIZES = [2, 4, 8, 14];
@@ -24,6 +27,7 @@ const els = new Map<string, SVGElement>();
 export function initInk(el: SVGSVGElement) {
   svg = el;
   render();
+  onSelection(syncPicked);
 }
 
 /* ── Geometry → SVG ── */
@@ -77,14 +81,19 @@ function paint(path: SVGElement, ink: Ink) {
   path.classList.toggle('is-marker', marker);
 }
 
+/** Cheap fingerprint of where a drawing sits: it only changes when the drawing is moved. */
+const where = (ink: Ink) =>
+  ink.kind === 'stroke' ? `${ink.points[0]},${ink.points[1]},${ink.points.length}` : `${ink.x1},${ink.y1},${ink.x2},${ink.y2}`;
+
 function make(ink: Ink) {
   const p = document.createElementNS(NS, 'path');
   p.dataset.id = ink.id;
   paint(p, ink);
+  p.dataset.at = where(ink);
   return p;
 }
 
-/** Ink never changes after it's drawn, so reconciling is just add/remove. */
+/** Drawings only ever get added, removed or moved as a whole, so reconciling stays cheap. */
 export function render() {
   const seen = new Set<string>();
   let prev: Element | null = null;
@@ -92,7 +101,13 @@ export function render() {
     seen.add(ink.id);
     let el = els.get(ink.id);
     if (!el) els.set(ink.id, (el = make(ink)));
+    else if (el.dataset.at !== where(ink)) {
+      paint(el, ink);
+      el.dataset.at = where(ink);
+    }
+    el.removeAttribute('transform');
     el.classList.remove('is-erased');
+    el.classList.toggle('is-picked', isPicked(ink.id));
     keepOrder(svg, el, prev);
     prev = el;
   }
@@ -261,3 +276,56 @@ export function inkBoxes() {
     return { l, t, r, b };
   });
 }
+
+/* ── For the Select tool ── */
+/** Show picked drawings as picked. */
+export function syncPicked() {
+  for (const [id, el] of els) el.classList.toggle('is-picked', isPicked(id));
+}
+
+/** Slide drawings on screen while a group is dragged (the saved position changes on drop). */
+export function previewOffset(ids: Iterable<string>, dx: number, dy: number) {
+  for (const id of ids) els.get(id)?.setAttribute('transform', `translate(${dx} ${dy})`);
+}
+
+/** The topmost drawing under a world point, if any. `slop` is extra reach in world units. */
+export function inkAt(x: number, y: number, slop: number) {
+  for (let i = state.ink.length - 1; i >= 0; i--) if (hits(state.ink[i]!, x, y, slop)) return state.ink[i]!.id;
+  return null;
+}
+
+/** Does any line of this drawing touch the world rectangle? (Liang–Barsky per segment.) */
+export function inkInRect(ink: Ink, x1: number, y1: number, x2: number, y2: number) {
+  const pad = ink.kind === 'stroke' && ink.tool === 'marker' ? ink.size * 1.6 : ink.size / 2;
+  const l = Math.min(x1, x2) - pad;
+  const r = Math.max(x1, x2) + pad;
+  const t = Math.min(y1, y2) - pad;
+  const b = Math.max(y1, y2) + pad;
+  const p = polyline(ink);
+  const inside = (x: number, y: number) => x >= l && x <= r && y >= t && y <= b;
+  if (p.length === 2) return inside(p[0]!, p[1]!);
+  for (let i = 0; i < p.length - 2; i += 2) {
+    const ax = p[i]!, ay = p[i + 1]!, bx = p[i + 2]!, by = p[i + 3]!;
+    if (inside(ax, ay) || inside(bx, by)) return true;
+    const dx = bx - ax;
+    const dy = by - ay;
+    let lo = 0;
+    let hi = 1;
+    const clip = (q: number, d: number) => {
+      if (d === 0) return q >= 0;
+      const k = q / d;
+      if (d < 0) {
+        if (k > hi) return false;
+        if (k > lo) lo = k;
+      } else {
+        if (k < lo) return false;
+        if (k < hi) hi = k;
+      }
+      return true;
+    };
+    if (clip(ax - l, -dx) && clip(r - ax, dx) && clip(ay - t, -dy) && clip(b - ay, dy) && lo <= hi) return true;
+  }
+  return false;
+}
+
+export const inkElement = (id: string) => els.get(id);

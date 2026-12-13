@@ -10,12 +10,13 @@ It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitan
 
 ## What's inside
 
-- **Endless cutting mat.** Pan by dragging the empty mat (or holding Space), zoom with the mouse wheel. Four mat colours: green, graphite, blue, clay.
+- **Endless cutting mat.** Pan with the hand tool (`H`) by dragging the empty mat, or hold Space with any tool. Zoom with the mouse wheel. Four mat colours: green, graphite, blue, clay.
 - **Boards.** Keep separate boards for separate things (Hardware, Work, Ideas…) as tabs at the top. Click a tab to switch, double-click to rename, right-click to delete, ＋ to add one. `Ctrl+←` / `Ctrl+→` flips through them. Each board remembers where you were looking. The launcher is the same on every board.
 - **Sticky notes.** Five paper colours, drag them anywhere, resize from the corner. Paste text on the mat and it becomes a note.
 - **Text on the mat.** Pick the text tool (`T`) and click anywhere to write titles and labels right on the mat, in the pen's colours and sizes. Change the colour or size while you type, drag the corner to make it bigger or smaller later, and click into it to keep writing.
 - **Pictures.** Add photos and screenshots as polaroids with a caption: use the picture button, drag files onto the mat, or paste with `Ctrl+V`. Big pictures are scaled down to 2000px on the long side to save space; small ones are kept as they are.
 - **Checklists.** Enter adds an item, Backspace on an empty item removes it, and one click clears everything you've ticked off.
+- **Select many things at once.** Pick the select tool (`V`) and drag a box over the mat: everything it touches gets picked, cards and drawings alike. Shift+click adds or removes one thing, `Ctrl+A` picks the whole board. Drag any picked thing to move the whole group, or press `Delete` (or the bin on the group's bar) to remove them all in one step. One undo brings them back.
 - **Whiteboard.** Pen, highlighter, eraser, boxes, circles and arrows, in eight colours and four sizes. Hold Shift for straight lines, squares and circles. Undo and redo cover everything.
 - **Launcher dock.** Your sites and desktop apps, one click away. Right-click a tile to open it in the browser instead, edit it or remove it. Press ✎ to reorder tiles by dragging.
 - **Bug.** Lively, calm, sits still, or out exploring (hidden). Click him to say hi, or drag him to carry him.
@@ -59,7 +60,10 @@ Clearing your browser's site data deletes your boards, so keep a backup.
 
 | Key | Does |
 | --- | --- |
-| `V` `P` `H` `E` | Select, pen, highlighter, eraser |
+| `H` `V` | Hand (move cards and the board), select (drag a box) |
+| `P` `M` `E` | Pen, highlighter, eraser |
+| `Shift`+click | Add to the selection, or take out |
+| `Ctrl+A` | Select everything on the board |
 | `R` `O` `A` | Box, circle, arrow |
 | `T` | Text |
 | `N` / `L` / `I` | New note / list / picture |
@@ -69,8 +73,8 @@ Clearing your browser's site data deletes your boards, so keep a backup.
 | Wheel, Ctrl + wheel | Zoom |
 | `0` / `1` | Reset zoom / show everything |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
-| `Delete` | Delete the selected card |
-| `Esc` | Stop editing / back to select |
+| `Delete` | Delete what's selected |
+| `Esc` | Stop editing / let go of the selection / back to the hand |
 
 ## Run it locally
 
@@ -93,6 +97,7 @@ It's plain TypeScript, with no framework, built with [Vite](https://vite.dev):
 | `src/boards.ts` | Board tabs |
 | `src/images.ts` | Storing and shrinking pictures |
 | `src/ink.ts` | Drawing |
+| `src/selection.ts`, `src/picker.ts` | Selecting many things: the box, the group frame, moving and deleting |
 | `src/dock.ts` | The launcher |
 | `src/store.ts` | Saving, undo/redo |
 | `src/backup.ts` | Backup files and data checks |

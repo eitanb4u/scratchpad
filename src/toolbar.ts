@@ -3,9 +3,11 @@ import { t, setLang } from './i18n';
 import { h, typing } from './util';
 import { icon, BUG_FACE } from './icons';
 import { commit, state, undo, redo, canUndo, canRedo, on } from './store';
-import { brush, INK_COLORS, INK_SIZES, inkBoxes, type Tool } from './ink';
+import { brush, INK_COLORS, INK_SIZES, inkBoxes, isPickTool, type Tool } from './ink';
 import { currentTool, onTool, setTool } from './board';
-import { addImages, addList, addNote, boxes, remove, restyleEditingText, selectedId } from './items';
+import { addImages, addList, addNote, boxes, restyleEditingText } from './items';
+import { deleteSelection, hasSelection } from './picker';
+import { clearSelection, selectAll } from './selection';
 import { cycle, tabsElement } from './boards';
 import { zoomBy, resetZoom, fitAll, onCamera } from './camera';
 import { popover, toast, confirmDialog } from './ui';
@@ -56,9 +58,10 @@ export function build() {
   const tools = h(
     'div',
     { class: 'pill tools', role: 'toolbar', 'aria-label': t.title },
+    toolBtn('hand', t.tools.hand, 'H'),
     toolBtn('select', t.tools.select, 'V'),
     toolBtn('pen', t.tools.pen, 'P'),
-    toolBtn('marker', t.tools.marker, 'H'),
+    toolBtn('marker', t.tools.marker, 'M'),
     toolBtn('eraser', t.tools.eraser, 'E'),
     h('span', { class: 'tb-sep' }),
     toolBtn('rect', t.tools.rect, 'R'),
@@ -263,7 +266,7 @@ function pickImages() {
 function syncTool(tool: Tool) {
   host.querySelectorAll<HTMLElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
   const bar = host.querySelector<HTMLElement>('.brush');
-  if (bar) bar.hidden = tool === 'select' || tool === 'eraser';
+  if (bar) bar.hidden = isPickTool(tool) || tool === 'eraser';
 }
 function syncBrush() {
   host.querySelectorAll<HTMLElement>('.ink-swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.color === brush.color)));
@@ -285,9 +288,10 @@ function syncZoom() {
 function shortcuts() {
   // Matched on the physical key (e.code), so shortcuts also work with a Hebrew keyboard layout.
   const keys: Record<string, () => void> = {
+    KeyH: () => setTool('hand'),
     KeyV: () => setTool('select'),
     KeyP: () => setTool('pen'),
-    KeyH: () => setTool('marker'),
+    KeyM: () => setTool('marker'),
     KeyE: () => setTool('eraser'),
     KeyT: () => setTool('text'),
     KeyR: () => setTool('rect'),
@@ -322,6 +326,12 @@ function shortcuts() {
       cycle(forward ? 1 : -1);
       return;
     }
+    if (mod && k === 'KeyA' && !typing(e)) {
+      e.preventDefault();
+      if (!isPickTool(currentTool())) setTool('select');
+      selectAll();
+      return;
+    }
     if (mod && k === 'KeyY' && !typing(e)) {
       e.preventDefault();
       redo();
@@ -331,13 +341,15 @@ function shortcuts() {
       if (e.key === 'Escape' && typing(e)) (e.target as HTMLElement).blur();
       return;
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId()) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && hasSelection()) {
       e.preventDefault();
-      remove(selectedId()!);
+      deleteSelection();
       return;
     }
     if (e.key === 'Escape') {
-      setTool('select');
+      // First let go of what's picked, then go back to the hand.
+      if (hasSelection()) clearSelection();
+      else setTool('hand');
       return;
     }
     const fn = keys[k];

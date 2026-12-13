@@ -3,8 +3,14 @@ import type { Lang } from './types';
 const en = {
   title: 'Scratchpad',
   home: "Bug's home",
+  select: {
+    count: '{n} selected',
+    remove: 'Delete selected',
+    deleted: 'Deleted {n} things.',
+  },
   tools: {
-    select: 'Select & move',
+    hand: 'Hand: move cards and the board',
+    select: 'Select: drag a box around things',
     pen: 'Pen',
     marker: 'Highlighter',
     eraser: 'Eraser',
@@ -110,9 +116,12 @@ const en = {
     undo: 'Undo',
   },
   shortcuts: [
-    ['V', 'Select & move'],
+    ['H', 'Hand: move cards and the board'],
+    ['V', 'Select: drag a box around things'],
+    ['Shift+click', 'Add to the selection, or take out'],
+    ['Ctrl+A', 'Select everything on the board'],
     ['P', 'Pen'],
-    ['H', 'Highlighter'],
+    ['M', 'Highlighter'],
     ['E', 'Eraser'],
     ['R / O / A', 'Box / circle / arrow'],
     ['T', 'Write text on the board'],
@@ -123,7 +132,8 @@ const en = {
     ['Wheel / Ctrl + wheel', 'Zoom'],
     ['Shift', 'Straight lines, squares, circles'],
     ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-    ['Delete', 'Delete the selected card'],
+    ['Delete', 'Delete what’s selected'],
+    ['Esc', 'Let go of the selection'],
     ['0 / 1', 'Reset zoom / show everything'],
   ] as [string, string][],
   bug: {
@@ -161,8 +171,14 @@ type Dict = typeof en;
 const he: Dict = {
   title: 'סקראצ׳פד',
   home: 'הבית של באג',
+  select: {
+    count: '{n} נבחרו',
+    remove: 'מחיקת הנבחרים',
+    deleted: '{n} פריטים נמחקו.',
+  },
   tools: {
-    select: 'בחירה והזזה',
+    hand: 'יד: הזזת פתקים והלוח',
+    select: 'בחירה: גוררים מסגרת סביב דברים',
     pen: 'עט',
     marker: 'מרקר',
     eraser: 'מחק',
@@ -268,9 +284,12 @@ const he: Dict = {
     undo: 'ביטול',
   },
   shortcuts: [
-    ['V', 'בחירה והזזה'],
+    ['H', 'יד: הזזת פתקים והלוח'],
+    ['V', 'בחירה: גוררים מסגרת סביב דברים'],
+    ['Shift+לחיצה', 'הוספה לבחירה או הוצאה ממנה'],
+    ['Ctrl+A', 'בחירת כל מה שעל הלוח'],
     ['P', 'עט'],
-    ['H', 'מרקר'],
+    ['M', 'מרקר'],
     ['E', 'מחק'],
     ['R / O / A', 'מלבן / עיגול / חץ'],
     ['T', 'כתיבת טקסט על הלוח'],
@@ -281,7 +300,8 @@ const he: Dict = {
     ['גלגלת / Ctrl + גלגלת', 'זום'],
     ['Shift', 'קווים ישרים, ריבועים, עיגולים'],
     ['Ctrl+Z / Ctrl+Y', 'ביטול / חזרה'],
-    ['Delete', 'מחיקת הכרטיס שנבחר'],
+    ['Delete', 'מחיקת מה שנבחר'],
+    ['Esc', 'ביטול הבחירה'],
     ['0 / 1', 'איפוס זום / הצגת הכול'],
   ],
   bug: {

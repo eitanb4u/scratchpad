@@ -1,12 +1,14 @@
 /** Routes pointer, wheel and touch input on the mat to panning, zooming and drawing. */
-import { panBy, zoomAt, apply } from './camera';
-import { begin, type Tool } from './ink';
-import { addText, select } from './items';
+import { panBy, zoomAt, apply, toWorld } from './camera';
+import { begin, inkAt, isPickTool, type Tool } from './ink';
+import { addText, dragGroup, select } from './items';
+import { startMarquee } from './picker';
+import { clearSelection, isPicked, setSelection, togglePicked } from './selection';
 import { state } from './store';
 import { typing } from './util';
 
 let mat: HTMLElement;
-let tool: Tool = 'select';
+let tool: Tool = 'hand';
 let spaceHeld = false;
 const toolListeners = new Set<(t: Tool) => void>();
 
@@ -16,8 +18,9 @@ export const onTool = (fn: (t: Tool) => void) => toolListeners.add(fn);
 export function setTool(next: Tool) {
   tool = next;
   mat.className = mat.className.replace(/\btool-\S+/g, '').trim() + ` tool-${next}`;
-  if (next !== 'select') {
-    select(null);
+  mat.classList.toggle('can-pick', isPickTool(next));
+  if (!isPickTool(next)) {
+    clearSelection();
     (document.activeElement as HTMLElement | null)?.blur?.();
   }
   toolListeners.forEach((fn) => fn(next));
@@ -25,7 +28,27 @@ export function setTool(next: Tool) {
 
 export function initBoard(el: HTMLElement) {
   mat = el;
-  setTool('select');
+  setTool('hand');
+
+  // Select tool: drawings sit above the cards, so a press on a line picks the drawing.
+  mat.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (tool !== 'select' || e.button !== 0 || spaceHeld || (e.pointerType === 'touch' && touches.size)) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('button, .sel-bar, textarea:focus, input:focus')) return;
+      const w = toWorld(e.clientX, e.clientY);
+      const id = inkAt(w.x, w.y, (e.pointerType === 'touch' ? 12 : 6) / state.camera.z);
+      if (!id) return;
+      e.stopPropagation();
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      if (e.shiftKey || e.ctrlKey || e.metaKey) return togglePicked(id);
+      if (!isPicked(id)) setSelection([id]);
+      dragGroup(e, () => setSelection([id]));
+    },
+    { capture: true },
+  );
 
   const touches = new Map<number, { x: number; y: number }>();
   let session: { move: (e: PointerEvent) => void; end: (cancel?: boolean) => void } | null = null;
@@ -59,7 +82,7 @@ export function initBoard(el: HTMLElement) {
       else addText(e.clientX, e.clientY);
       return;
     }
-    const wantsPan = e.button === 1 || spaceHeld || (tool === 'select' && !onItem && e.button === 0);
+    const wantsPan = e.button === 1 || spaceHeld || (tool === 'hand' && !onItem && e.button === 0);
     if (wantsPan) {
       if (onItem && !spaceHeld && e.button !== 1) return;
       e.preventDefault();
@@ -72,7 +95,16 @@ export function initBoard(el: HTMLElement) {
       mat.setPointerCapture(e.pointerId);
       return;
     }
-    if (tool !== 'select' && tool !== 'text' && e.button === 0) {
+    // Select tool on an empty spot: drag out a selection box.
+    if (tool === 'select' && e.button === 0) {
+      if (onItem) return; // the card handles its own press
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      mat.setPointerCapture(e.pointerId);
+      session = startMarquee(e);
+      return;
+    }
+    if (!isPickTool(tool) && tool !== 'text' && e.button === 0) {
       e.preventDefault();
       mat.setPointerCapture(e.pointerId);
       session = begin(tool, e);

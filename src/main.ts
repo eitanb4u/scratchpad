@@ -21,6 +21,7 @@ import { initDock, build as buildDock } from './dock';
 import { initBug, refreshBug } from './cat';
 import { initUi, toast } from './ui';
 import { initBoards } from './boards';
+import { initPicker } from './picker';
 import { cleanUp } from './images';
 import { typing } from './util';
 
@@ -46,6 +47,7 @@ async function boot() {
   initItems($('.items'));
   initInk(document.querySelector<SVGSVGElement>('.ink')!);
   initBoard(mat);
+  initPicker(mat);
   applySettings();
 
   const rebuild = () => {
@@ -70,7 +72,7 @@ async function boot() {
         world.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
     }
     if (why !== 'ink') renderItems();
-    if (['ink', 'history', 'clear', 'import', 'board'].includes(why)) renderInk();
+    if (['ink', 'move', 'remove', 'history', 'clear', 'import', 'board'].includes(why)) renderInk();
     if (why === 'import') buildDock();
   });
 

@@ -64,6 +64,7 @@
 .ink path.is-erased { opacity: 0.15; }
 
 /* Cursors per tool */
+.mat.tool-hand { cursor: grab; }
 .mat.tool-select { cursor: default; }
 .mat.tool-pen,
 .mat.tool-marker,
@@ -79,12 +80,62 @@
 .mat.is-panning * { cursor: grabbing !important; }
 
 /* While drawing, notes don't catch the pointer: you draw right over them. */
-.mat:not(.tool-select) .item { pointer-events: none; }
+.mat:not(.can-pick) .item { pointer-events: none; }
 /* …except text, which the text tool clicks into to keep writing. */
 .mat.tool-text .item.text { pointer-events: auto; }
 .mat.tool-text { cursor: text; }
-.mat:not(.tool-select) .item .item-bar { opacity: 0 !important; }
-.mat:not(.tool-select) .item-resize { display: none; }
+.mat:not(.can-pick) .item .item-bar { opacity: 0 !important; }
+.mat:not(.can-pick) .item-resize { display: none; }
+
+/* ── Select tool: the box you drag out, and the frame around a picked group ── */
+.marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1.5px solid rgb(255 255 255 / 0.9);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.12);
+  pointer-events: none;
+}
+.sel-frame {
+  position: absolute;
+  z-index: 4;
+  border: 1.5px dashed rgb(255 255 255 / 0.85);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.marquee[hidden],
+.sel-frame[hidden],
+.sel-bar[hidden] { display: none; }
+.sel-bar {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+}
+[dir='rtl'] .sel-bar { padding: 4px 12px 4px 4px; }
+.sel-del {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #fff;
+  transition: background var(--t-fast) var(--ease-out);
+}
+.sel-del:hover { background: var(--red); }
+.sel-del svg { width: 17px; height: 17px; }
+/* A picked drawing glows a little, so you can tell it's in. */
+.ink path.is-picked { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.95)) drop-shadow(0 0 5px rgb(77 171 247 / 0.9)); }
 
 /* Dragging picture files over the mat */
 .mat.is-dropping::after {

@@ -7,7 +7,8 @@ import { icon } from './icons';
 import { centreOn, flyTo, toWorld, viewSize } from './camera';
 import { Spring, animate, clamp, reducedMotion } from './spring';
 import { prepare, store as storeImage, url as imageUrl } from './images';
-import { INK_COLORS, brush, textSize } from './ink';
+import { INK_COLORS, brush, previewOffset, textSize } from './ink';
+import { isPicked, movePicked, onSelection, pickedCount, pickedIds, setSelection, togglePicked } from './selection';
 import { toast } from './ui';
 
 const COLORS: NoteColor[] = ['yellow', 'pink', 'blue', 'green', 'white'];
@@ -25,7 +26,6 @@ interface View {
 
 let layer: HTMLElement;
 const views = new Map<string, View>();
-let selected: string | null = null;
 
 export const react = (what: 'deleted' | 'checked' | 'launch' | 'photo') =>
   document.dispatchEvent(new CustomEvent('bug:react', { detail: what }));
@@ -33,6 +33,13 @@ export const react = (what: 'deleted' | 'checked' | 'launch' | 'photo') =>
 export function initItems(el: HTMLElement) {
   layer = el;
   render();
+  onSelection(syncPicked);
+}
+
+/** Outline picked cards; with a group picked, their own bars and grips step aside for the group's. */
+function syncPicked() {
+  for (const [id, v] of views) v.el.classList.toggle('is-selected', isPicked(id));
+  layer.classList.toggle('is-group', pickedCount() > 1);
 }
 
 export const find = (id: string) => state.items.find((i) => i.id === id);
@@ -50,6 +57,7 @@ export function render() {
       views.set(it.id, v);
     }
     v.sync(it);
+    v.el.classList.toggle('is-selected', isPicked(it.id));
     keepOrder(layer, v.el, prev); // DOM order == stacking order == array order
     prev = v.el;
   });
@@ -57,7 +65,6 @@ export function render() {
     if (!seen.has(id)) {
       v.el.remove();
       views.delete(id);
-      if (selected === id) selected = null;
     }
 }
 
@@ -411,12 +418,32 @@ function autosize(ta: HTMLTextAreaElement) {
 function wire(el: HTMLElement, id: string, grip: HTMLElement) {
   el.addEventListener('pointerdown', (e) => {
     const mat = el.closest('.mat');
-    if (e.button !== 0 || !mat?.classList.contains('tool-select') || mat.classList.contains('is-space')) return;
+    if (e.button !== 0 || !mat?.classList.contains('can-pick') || mat.classList.contains('is-space')) return;
     const target = e.target as HTMLElement;
+    const field = target.closest<HTMLInputElement | HTMLTextAreaElement>('textarea, input');
+    const editing = !!field && document.activeElement === field;
+    // Select tool: Shift/Ctrl+click adds a card to the group, or takes it out.
+    if (mat.classList.contains('tool-select') && (e.shiftKey || e.ctrlKey || e.metaKey) && !editing) {
+      e.preventDefault();
+      togglePicked(id);
+      return;
+    }
+    // Part of a picked group: the whole group comes along. A click without a drag picks just this one.
+    if (pickedCount() > 1 && isPicked(id) && target !== grip && !target.closest('button') && !editing) {
+      e.preventDefault();
+      dragGroup(e, () => {
+        select(id);
+        if (field) {
+          field.focus({ preventScroll: true });
+          const n = field.value.length;
+          field.setSelectionRange(n, n);
+        }
+      });
+      return;
+    }
     select(id);
     if (target.closest('button')) return;
-    const field = target.closest<HTMLInputElement | HTMLTextAreaElement>('textarea, input');
-    if (field && document.activeElement === field) return; // already editing: normal text selection
+    if (editing) return; // already editing: normal text selection
 
     const it = find(id);
     if (!it) return;
@@ -488,13 +515,69 @@ function bringToFront(id: string) {
   layer.append(views.get(id)!.el);
 }
 
-export function select(id: string | null) {
-  if (selected === id) return;
-  if (selected) views.get(selected)?.el.classList.remove('is-selected');
-  selected = id;
-  if (id) views.get(id)?.el.classList.add('is-selected');
+/** Pick just this card (or nothing). */
+export const select = (id: string | null) => setSelection(id ? [id] : []);
+
+/**
+ * Drag everything picked (cards and drawings) together. They slide on screen while you drag
+ * and the move is saved as one undo step when you let go. A press without a drag calls `onTap`.
+ */
+export function dragGroup(e: PointerEvent, onTap?: () => void) {
+  const ids = pickedIds();
+  const cards = ids.filter((id) => views.has(id));
+  const z = state.camera.z;
+  const sx = e.clientX;
+  const sy = e.clientY;
+  let dx = 0;
+  let dy = 0;
+  let moved = false;
+  const moving = () => document.dispatchEvent(new CustomEvent('selection:moved'));
+
+  const onMove = (ev: PointerEvent) => {
+    if (ev.pointerId !== e.pointerId) return;
+    dx = (ev.clientX - sx) / z;
+    dy = (ev.clientY - sy) / z;
+    if (!moved && Math.hypot(dx * z, dy * z) < 4) return;
+    if (!moved) {
+      moved = true;
+      cards.forEach((id) => {
+        views.get(id)!.el.classList.add('is-dragging');
+        document.dispatchEvent(new CustomEvent('item:grab', { detail: id }));
+      });
+      // Lift the group above everything else, keeping its own stacking order.
+      state.items
+        .filter((it) => cards.includes(it.id))
+        .forEach((it) => bringToFront(it.id));
+    }
+    for (const id of cards) {
+      const it = find(id);
+      if (it) place(views.get(id)!.el, { ...it, x: it.x + dx, y: it.y + dy });
+    }
+    previewOffset(ids, dx, dy);
+    moving();
+  };
+  const onUp = (ev: PointerEvent) => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerup', onUp);
+    removeEventListener('pointercancel', onUp);
+    cards.forEach((id) => views.get(id)?.el.classList.remove('is-dragging'));
+    if (!moved) return onTap?.();
+    if (ev.type === 'pointercancel') {
+      render();
+      previewOffset(ids, 0, 0);
+      moving();
+      return;
+    }
+    movePicked(dx, dy);
+  };
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', onUp);
+  addEventListener('pointercancel', onUp);
 }
-export const selectedId = () => selected;
+
+/** The picked-able cards and their visible bodies, for the selection box. */
+export const cardBodies = () => [...views.entries()].map(([id, v]) => ({ id, el: v.body }));
 
 export function remove(id: string) {
   const v = views.get(id);

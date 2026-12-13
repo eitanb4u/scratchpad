@@ -11,7 +11,10 @@
   border-radius: 4px 4px 22px 4px;
   transition: box-shadow 220ms var(--ease-out), scale 220ms var(--spring);
 }
-.tool-select .item-body { cursor: grab; }
+.can-pick .item-body { cursor: grab; }
+/* In a picked group, the cards' own bars and grips step aside for the group's frame. */
+.items.is-group .item.is-selected .item-bar { opacity: 0 !important; pointer-events: none; }
+.items.is-group .item-resize { display: none; }
 .item.is-dragging { z-index: 1; }
 .item.is-dragging .item-body { cursor: grabbing; scale: 1.03; box-shadow: var(--shadow-lift); }
 .item.is-selected .item-body { outline: 2px solid rgb(255 255 255 / 0.85); outline-offset: 4px; }
