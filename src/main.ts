@@ -29,6 +29,9 @@ async function boot() {
   setLang(lang);
   const fresh = freshState(lang);
   const saved = await load();
+  // Use the saved language before upgrading old data, so a new board name comes out in it.
+  const savedLang = (saved as { settings?: { lang?: unknown } } | undefined)?.settings?.lang;
+  if (savedLang === 'en' || savedLang === 'he') setLang(savedLang);
   const restored = saved === undefined ? null : sanitize(saved, fresh);
   const firstRun = !restored;
   init(restored ?? fresh);
