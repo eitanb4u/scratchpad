@@ -1,0 +1,123 @@
+/* ── The launcher dock ── */
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  translate: -50% 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 24px);
+  padding: 8px;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.9);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: var(--shadow-pop), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+}
+.dock-list {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  padding: 4px 2px; /* room for the wiggle and the remove badges */
+  margin: -4px 0;
+}
+.dock-list::-webkit-scrollbar { display: none; }
+.dock-item { position: relative; flex: none; }
+
+.tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--hair), 0 1px 2px rgb(0 0 0 / 0.08);
+  transition: translate 300ms var(--spring-bouncy), scale 300ms var(--spring-bouncy), box-shadow var(--t-fast);
+}
+.tile:hover { translate: 0 -5px; scale: 1.08; box-shadow: 0 0 0 1px var(--hair), 0 8px 16px -6px rgb(0 0 0 / 0.35); }
+.tile:active { scale: 0.94; translate: 0 -2px; }
+.tile-img { width: 30px; height: 30px; border-radius: 6px; pointer-events: none; }
+.tile-letter {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(150deg, hsl(var(--h) 70% 62%), hsl(calc(var(--h) + 30) 70% 48%));
+  color: #fff;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+/* a tiny dot marks tiles that open a desktop app */
+.tile-app {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bug);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.dock-tools { display: flex; gap: 4px; padding-inline-start: 6px; border-inline-start: 1px solid var(--hair-2); }
+.dock-tool {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--ink-2);
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.dock-tool:hover { background: var(--paper-2); color: var(--ink); }
+.dock-tool[aria-pressed='true'] { background: var(--ink); color: #fff; }
+
+/* Edit mode: tiles wiggle, can be dragged to reorder, and show a remove badge */
+.dock.is-editing .tile { animation: wiggle 300ms ease-in-out infinite alternate; cursor: grab; }
+.dock.is-editing .dock-item:nth-child(2n) .tile { animation-delay: -150ms; }
+.dock.is-editing .tile:hover { translate: none; }
+@keyframes wiggle { from { rotate: -2.2deg; } to { rotate: 2.2deg; } }
+.dock-item.is-moving { z-index: 2; }
+.dock-item.is-moving .tile { animation: none; scale: 1.12; cursor: grabbing; box-shadow: var(--shadow-pop); }
+.tile-remove {
+  position: absolute;
+  top: -4px;
+  inset-inline-start: -4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.tile-remove .i { width: 12px; height: 12px; stroke-width: 2.6; }
+
+.dock-tip {
+  position: fixed;
+  z-index: 70;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-pop);
+}
+
+@media (max-width: 760px) {
+  .tile { width: 42px; height: 42px; border-radius: 12px; }
+  .tile-img { width: 26px; height: 26px; }
+}

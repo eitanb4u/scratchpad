@@ -1,0 +1,231 @@
+/* ── Floating notes and lists ── */
+.item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 50% 30%;
+  -webkit-tap-highlight-color: transparent;
+}
+.item-body {
+  position: relative;
+  border-radius: 4px 4px 22px 4px;
+  transition: box-shadow 220ms var(--ease-out), scale 220ms var(--spring);
+}
+.tool-select .item-body { cursor: grab; }
+.item.is-dragging { z-index: 1; }
+.item.is-dragging .item-body { cursor: grabbing; scale: 1.03; box-shadow: var(--shadow-lift); }
+.item.is-selected .item-body { outline: 2px solid rgb(255 255 255 / 0.85); outline-offset: 4px; }
+
+/* Paper colours */
+.item { --paper-a: #fff6b8; --paper-b: #ffe98a; --paper-ink: #4a3f0b; --paper-shade: rgb(140 100 0 / 0.35); }
+.item.is-pink { --paper-a: #ffe1ea; --paper-b: #ffc4d6; --paper-ink: #5c1f33; --paper-shade: rgb(160 40 80 / 0.28); }
+.item.is-blue { --paper-a: #e1f0ff; --paper-b: #c3e0ff; --paper-ink: #133a5e; --paper-shade: rgb(20 80 150 / 0.25); }
+.item.is-green { --paper-a: #e4f8dc; --paper-b: #c8efbb; --paper-ink: #1f4a14; --paper-shade: rgb(40 120 30 / 0.25); }
+.item.is-white { --paper-a: #ffffff; --paper-b: #f5f5f7; --paper-ink: var(--ink); --paper-shade: rgb(0 0 0 / 0.1); }
+
+/* Sticky note (from the portfolio desk) */
+.note .item-body {
+  padding: 30px 18px 20px;
+  background: linear-gradient(170deg, var(--paper-a), var(--paper-b));
+  color: var(--paper-ink);
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.1),
+    0 10px 20px -10px rgb(0 0 0 / 0.45),
+    inset 0 -14px 20px -16px var(--paper-shade);
+}
+/* the bit of tape */
+.note .item-body::before {
+  content: '';
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 84px;
+  height: 24px;
+  translate: -50% 0;
+  rotate: -3deg;
+  background: rgb(255 255 255 / 0.6);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.note-text {
+  display: block;
+  width: 100%;
+  min-height: 1.4em;
+  padding: 0;
+  border: 0;
+  background: none;
+  resize: none;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: inherit;
+  outline: none;
+  cursor: inherit;
+}
+.note-text:focus { cursor: text; }
+.note-text::placeholder { color: color-mix(in srgb, var(--paper-ink) 45%, transparent); }
+
+/* Checklist card */
+.list .item-body {
+  padding: 30px 16px 14px;
+  border-radius: var(--r);
+  background: var(--paper-a);
+  color: var(--paper-ink);
+  box-shadow: var(--shadow-card);
+}
+.list-title {
+  display: block;
+  width: 100%;
+  padding: 0 0 8px;
+  margin-bottom: 6px;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  background: none;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: var(--track-tight);
+  outline: none;
+  cursor: inherit;
+}
+.list-title:focus,
+.entry-text:focus { cursor: text; }
+.list-title::placeholder,
+.entry-text::placeholder { color: var(--ink-3); font-weight: 500; }
+.entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 34px;
+  border-radius: var(--r-xs);
+}
+.check {
+  margin-top: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  border: 1.6px solid var(--hair-2);
+  background: var(--paper);
+  color: #fff;
+  transition: background var(--t-fast), border-color var(--t-fast), scale 300ms var(--spring-bouncy);
+}
+.check .i { width: 14px; height: 14px; stroke-width: 3; opacity: 0; scale: 0.4; transition: opacity var(--t-fast), scale 300ms var(--spring-bouncy); }
+.entry.is-done .check { background: var(--bug); border-color: var(--bug); }
+.entry.is-done .check .i { opacity: 1; scale: 1; }
+.check:active { scale: 0.88; }
+.entry-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.4;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: inherit;
+  transition: color var(--t-fast);
+}
+.entry.is-done .entry-text { color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgb(0 0 0 / 0.3); }
+.entry-del {
+  margin-top: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.entry-del .i { width: 14px; height: 14px; }
+.entry:hover .entry-del,
+.entry:focus-within .entry-del { opacity: 1; }
+.entry-del:hover { color: var(--red-ink); background: var(--paper-2); }
+.list-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 6px 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer !important;
+}
+.list-add .i { width: 18px; height: 18px; }
+.list-add:hover { color: var(--ink); }
+
+/* Hover bar: colours + delete */
+.item-bar {
+  position: absolute;
+  top: 5px;
+  inset-inline: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out);
+  z-index: 1;
+}
+.item:hover .item-bar,
+.item:focus-within .item-bar,
+.item.is-selected .item-bar { opacity: 1; }
+.item.is-dragging .item-bar { opacity: 0; }
+.note .item-bar { top: 4px; }
+.swatches { display: flex; gap: 5px; margin-inline-end: auto; }
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgb(0 0 0 / 0.18);
+  background: var(--sw);
+  cursor: pointer !important;
+  transition: scale 200ms var(--spring-bouncy);
+}
+.swatch:hover { scale: 1.25; }
+.swatch.is-yellow { --sw: #ffe98a; }
+.swatch.is-pink { --sw: #ffc4d6; }
+.swatch.is-blue { --sw: #c3e0ff; }
+.swatch.is-green { --sw: #c8efbb; }
+.swatch.is-white { --sw: #ffffff; }
+.item-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--paper-ink) 65%, transparent);
+  cursor: pointer !important;
+}
+.item-btn .i { width: 16px; height: 16px; }
+.item-btn:hover { background: rgb(0 0 0 / 0.07); color: var(--paper-ink); }
+.item-btn:last-child:hover { color: var(--red-ink); }
+
+/* Width grip, bottom right */
+.item-resize {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 18px;
+  height: 18px;
+  cursor: ew-resize !important;
+  opacity: 0;
+}
+.item-resize::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-right: 2px solid var(--paper-ink);
+  border-bottom: 2px solid var(--paper-ink);
+  border-radius: 0 0 4px 0;
+  opacity: 0.35;
+}
+.item:hover .item-resize,
+.item.is-selected .item-resize { opacity: 1; }

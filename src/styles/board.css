@@ -1,0 +1,83 @@
+/* ── The endless cutting mat ── */
+.mat {
+  position: fixed;
+  inset: 0;
+  overflow: clip; /* not just hidden: a focused note must never scroll the mat */
+  background-color: var(--mat);
+  /* major lines every 120 world units, minor every 24, moving with the camera */
+  background-image:
+    linear-gradient(var(--mat-line-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mat-line-strong) 1px, transparent 1px),
+    linear-gradient(var(--mat-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mat-line) 1px, transparent 1px),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.18));
+  background-size:
+    var(--major, 120px) var(--major, 120px),
+    var(--major, 120px) var(--major, 120px),
+    var(--minor, 24px) var(--minor, 24px),
+    var(--minor, 24px) var(--minor, 24px),
+    100% 100%;
+  background-position:
+    var(--gx, 0) var(--gy, 0),
+    var(--gx, 0) var(--gy, 0),
+    var(--gx, 0) var(--gy, 0),
+    var(--gx, 0) var(--gy, 0),
+    0 0;
+  transition: background-color var(--t) var(--ease-out);
+}
+/* zoomed far out: the fine grid would turn into noise */
+.mat.is-far {
+  background-image:
+    linear-gradient(var(--mat-line-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mat-line-strong) 1px, transparent 1px),
+    linear-gradient(transparent, transparent),
+    linear-gradient(transparent, transparent),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.18));
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.items { position: absolute; left: 0; top: 0; }
+
+/* Ink sits above notes so you can circle and annotate them. */
+.ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.ink path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 120ms var(--ease-out);
+}
+.ink path.is-marker { opacity: 0.42; stroke-linecap: square; }
+.ink path.is-erased { opacity: 0.15; }
+
+/* Cursors per tool */
+.mat.tool-select { cursor: default; }
+.mat.tool-pen,
+.mat.tool-marker,
+.mat.tool-rect,
+.mat.tool-ellipse,
+.mat.tool-arrow { cursor: crosshair; }
+.mat.tool-eraser {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='11' cy='11' r='9' fill='rgba(255,255,255,0.25)' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E") 11 11, cell;
+}
+.mat.is-space,
+.mat.is-space * { cursor: grab !important; }
+.mat.is-panning,
+.mat.is-panning * { cursor: grabbing !important; }
+
+/* While drawing, notes don't catch the pointer: you draw right over them. */
+.mat:not(.tool-select) .item { pointer-events: none; }
+.mat:not(.tool-select) .item .item-bar { opacity: 0 !important; }

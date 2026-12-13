@@ -1,0 +1,101 @@
+# Scratchpad · Bug's home
+
+A scratchpad that runs in your browser: floating sticky notes, checklists, a whiteboard you draw on with the mouse, and a launcher for the apps and websites you use most.
+
+It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitanmakes.com). This is his home. He wanders around, pushes your notes off the desk, chases your pen while you draw and naps on a note when you're away.
+
+![Scratchpad screenshot](docs/screenshot.jpg)
+
+**Open it:** https://eitanb4u.github.io/scratchpad/
+
+## What's inside
+
+- **Endless cutting mat.** Pan by dragging the empty mat (or holding Space), zoom with the mouse wheel. Four mat colours: green, graphite, blue, clay.
+- **Sticky notes.** Five paper colours, drag them anywhere, resize from the corner.
+- **Checklists.** Enter adds an item, Backspace on an empty item removes it, and one click clears everything you've ticked off.
+- **Whiteboard.** Pen, highlighter, eraser, boxes, circles and arrows, in eight colours and four sizes. Hold Shift for straight lines, squares and circles. Undo and redo cover everything.
+- **Launcher dock.** Your sites and desktop apps, one click away. Right-click a tile to open it in the browser instead, edit it or remove it. Press ✎ to reorder tiles by dragging.
+- **Bug.** Lively, calm, sits still, or out exploring (hidden). Click him to say hi, or drag him to carry him.
+- **English and Hebrew,** with a full right-to-left layout.
+- **Private and offline.** Everything is saved in your browser on this device. Nothing is sent anywhere. After the first visit it also works with no connection.
+
+## Make it yours
+
+1. **Fork this repo** (top right on GitHub).
+2. In your fork go to **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Edit [`src/defaults.ts`](src/defaults.ts) to set the launcher everyone starts with, then push. Your copy goes live at `https://<your-name>.github.io/scratchpad/`.
+
+You can also skip step 3 and change the launcher in the app itself with the ＋ and ✎ buttons on the dock.
+
+### Desktop apps in the launcher
+
+A web page can't start programs directly. Instead, many desktop apps register an **app link**, like `claude://`, `vscode://`, `notion://`, `discord://`, `obsidian://`, `figma://`, `steam://` or `zoommtg://`. Add one in a launcher item's *Desktop app link* field:
+
+- Clicking the tile tries the app first. Tiles with an app link have a small orange dot.
+- The first time, the browser asks whether to open the app. Tick "always allow" so it won't ask again.
+- If nothing opens, Bug offers the web version instead.
+- Ctrl-click or middle-click always opens the web address.
+
+**Which app links does my PC have?** On Windows, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\find-app-links.ps1
+```
+
+Add `-Filter claude` to search for one app. The script only reads the registry and changes nothing.
+
+Some apps, like the ChatGPT and Gemini desktop apps, don't register an app link. Those open on the web.
+
+## Backups
+
+Your board lives in this browser on this device. To move it to another computer or browser, or just to be safe, open **Menu → Save backup file**, then **Load backup file** on the other side. A backup is a plain `.json` file.
+
+Clearing your browser's site data deletes the board, so keep a backup.
+
+## Keyboard shortcuts
+
+| Key | Does |
+| --- | --- |
+| `V` `P` `H` `E` | Select, pen, highlighter, eraser |
+| `R` `O` `A` | Box, circle, arrow |
+| `N` / `L` | New note / new list |
+| Space + drag | Pan |
+| Wheel, Ctrl + wheel | Zoom |
+| `0` / `1` | Reset zoom / show everything |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Delete` | Delete the selected note or list |
+| `Esc` | Stop editing / back to select |
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # production build in dist/
+```
+
+It's plain TypeScript, with no framework, built with [Vite](https://vite.dev):
+
+| File | What it does |
+| --- | --- |
+| `src/defaults.ts` | Starting launcher and welcome board |
+| `src/i18n.ts` | All text, in English and Hebrew |
+| `src/cat.ts` | Bug |
+| `src/items.ts` | Notes and lists |
+| `src/ink.ts` | Drawing |
+| `src/dock.ts` | The launcher |
+| `src/store.ts` | Saving, undo/redo |
+| `src/backup.ts` | Backup files and data checks |
+
+## Privacy
+
+- Your notes, lists, drawings and launcher never leave your browser.
+- To show site icons on the dock, the page loads each launcher site's icon from Google's icon service (`gstatic.com`), which tells Google which sites are in your launcher. To stop that, turn off **Menu → Show site icons** and tiles show a coloured letter or an emoji instead.
+
+## Credits
+
+Bug and the cutting-mat design come from [eitanmakes.com](https://eitanmakes.com) by Eitan. Built with help from Claude.
+
+[MIT License](LICENSE)

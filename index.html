@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-mat="green">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Bug's home: a scratchpad with floating notes, lists, a whiteboard and a launcher for the apps and sites you use most." />
+    <meta name="theme-color" content="#2d6b4d" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Scratchpad · Bug's home</title>
+  </head>
+  <body>
+    <main class="mat" aria-label="Scratchpad">
+      <div class="world">
+        <div class="items"></div>
+        <svg class="ink" width="1" height="1" aria-hidden="true"></svg>
+      </div>
+    </main>
+    <div class="cat-layer"></div>
+    <header class="topbar"></header>
+    <nav class="dock"></nav>
+    <div class="toasts" aria-live="polite"></div>
+    <noscript><p class="noscript">Bug's Scratchpad needs JavaScript to run.</p></noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,472 @@
+/** Floating sticky notes and checklists: rendering, dragging, editing, and Bug's nudges. */
+import type { Item, ListItem, NoteColor, NoteItem } from './types';
+import { commit, seal, state } from './store';
+import { t } from './i18n';
+import { h, keepOrder, pick, uid } from './util';
+import { icon } from './icons';
+import { centreOn, flyTo, toWorld, viewSize } from './camera';
+import { Spring, animate, clamp, reducedMotion } from './spring';
+
+const COLORS: NoteColor[] = ['yellow', 'pink', 'blue', 'green', 'white'];
+const MIN_W = 170;
+const MAX_W = 640;
+
+interface View {
+  el: HTMLElement;
+  body: HTMLElement;
+  sync: (it: Item) => void;
+  nudge?: { x: Spring; r: Spring; hold: number };
+}
+
+let layer: HTMLElement;
+const views = new Map<string, View>();
+let selected: string | null = null;
+
+export const react = (what: 'deleted' | 'checked' | 'launch') =>
+  document.dispatchEvent(new CustomEvent('bug:react', { detail: what }));
+
+export function initItems(el: HTMLElement) {
+  layer = el;
+  render();
+}
+
+export const find = (id: string) => state.items.find((i) => i.id === id);
+
+/* ── Reconcile state.items with the DOM ── */
+export function render() {
+  const seen = new Set<string>();
+  let prev: Element | null = null;
+  state.items.forEach((it) => {
+    seen.add(it.id);
+    let v = views.get(it.id);
+    if (!v || v.el.dataset.kind !== it.kind) {
+      v?.el.remove();
+      v = it.kind === 'note' ? makeNote(it) : makeList(it);
+      views.set(it.id, v);
+    }
+    v.sync(it);
+    keepOrder(layer, v.el, prev); // DOM order == stacking order == array order
+    prev = v.el;
+  });
+  for (const [id, v] of views)
+    if (!seen.has(id)) {
+      v.el.remove();
+      views.delete(id);
+      if (selected === id) selected = null;
+    }
+}
+
+function place(el: HTMLElement, it: Item) {
+  el.style.transform = `translate(${it.x}px, ${it.y}px) rotate(${it.r}deg)`;
+  el.style.width = `${it.w}px`;
+  COLORS.forEach((c) => el.classList.toggle(`is-${c}`, it.color === c));
+}
+
+/* ── Shared chrome: the little bar with colors + delete, the resize grip ── */
+function chrome(it: Item, extra: HTMLElement[] = []) {
+  const dots = COLORS.map((c) =>
+    h('button', {
+      class: `swatch is-${c}`,
+      type: 'button',
+      title: t.note.colors[c],
+      'aria-label': `${t.note.color}: ${t.note.colors[c]}`,
+      'data-color': c,
+      onclick: () => commit('item', () => (find(it.id)!.color = c)),
+    }),
+  );
+  const del = h('button', {
+    class: 'item-btn',
+    type: 'button',
+    title: t.note.delete,
+    'aria-label': t.note.delete,
+    html: icon('trash'),
+    onclick: () => remove(it.id),
+  });
+  const bar = h('div', { class: 'item-bar' }, h('div', { class: 'swatches' }, ...dots), ...extra, del);
+  const grip = h('span', { class: 'item-resize', 'aria-hidden': 'true' });
+  return { bar, grip };
+}
+
+function makeNote(it: NoteItem): View {
+  const text = h('textarea', { class: 'note-text', dir: 'auto', rows: 1, spellcheck: 'true' }) as HTMLTextAreaElement;
+  const { bar, grip } = chrome(it);
+  const body = h('div', { class: 'item-body' }, bar, text, grip);
+  const el = h('div', { class: 'item note', 'data-id': it.id, 'data-kind': 'note' }, body);
+
+  text.addEventListener('input', () => {
+    autosize(text);
+    commit('text', () => ((find(it.id) as NoteItem).text = text.value), { merge: `text:${it.id}` });
+  });
+  text.addEventListener('blur', seal);
+
+  wire(el, it.id, grip);
+  return {
+    el,
+    body,
+    sync(next) {
+      const n = next as NoteItem;
+      place(el, n);
+      text.placeholder = t.note.placeholder;
+      if (text.value !== n.text) text.value = n.text;
+      requestAnimationFrame(() => autosize(text));
+    },
+  };
+}
+
+function makeList(it: ListItem): View {
+  const title = h('input', { class: 'list-title', dir: 'auto', type: 'text' }) as HTMLInputElement;
+  const ul = h('ul', { class: 'list-entries' });
+  const addBtn = h('button', { class: 'list-add', type: 'button' });
+  const clearBtn = h('button', { class: 'item-btn', type: 'button', html: icon('broom') });
+  const { bar, grip } = chrome(it, [clearBtn]);
+  const body = h('div', { class: 'item-body' }, bar, title, ul, addBtn, grip);
+  const el = h('div', { class: 'item list', 'data-id': it.id, 'data-kind': 'list' }, body);
+  const get = () => find(it.id) as ListItem | undefined;
+
+  title.addEventListener('input', () => commit('text', () => (get()!.title = title.value), { merge: `title:${it.id}` }));
+  title.addEventListener('blur', seal);
+  title.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const l = get()!;
+    if (l.entries.length) focusEntry(it.id, l.entries[0]!.id);
+    else addEntry(it.id, -1);
+  });
+  addBtn.addEventListener('click', () => addEntry(it.id, get()!.entries.length - 1));
+  clearBtn.addEventListener('click', () =>
+    commit('item', () => {
+      const l = get()!;
+      l.entries = l.entries.filter((e) => !e.done);
+    }),
+  );
+
+  const rows = new Map<string, { li: HTMLElement; box: HTMLButtonElement; input: HTMLTextAreaElement }>();
+
+  function makeRow(entryId: string) {
+    const box = h('button', { class: 'check', type: 'button', role: 'checkbox', html: icon('check') }) as HTMLButtonElement;
+    const input = h('textarea', { class: 'entry-text', rows: 1, dir: 'auto' }) as HTMLTextAreaElement;
+    const del = h('button', { class: 'entry-del', type: 'button', html: icon('x'), tabindex: '-1' });
+    const li = h('li', { class: 'entry', 'data-entry': entryId }, box, input, del);
+    const entry = () => get()?.entries.find((e) => e.id === entryId);
+
+    box.addEventListener('click', () => {
+      const done = !entry()?.done;
+      commit('item', () => (entry()!.done = done));
+      if (done) react('checked');
+    });
+    input.addEventListener('input', () => {
+      autosize(input);
+      commit('text', () => (entry()!.text = input.value.replace(/\n/g, ' ')), { merge: `entry:${entryId}` });
+    });
+    input.addEventListener('blur', seal);
+    input.addEventListener('keydown', (e) => {
+      const l = get()!;
+      const i = l.entries.findIndex((x) => x.id === entryId);
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addEntry(it.id, i);
+      } else if (e.key === 'Backspace' && !input.value) {
+        e.preventDefault();
+        const prev = l.entries[i - 1];
+        commit('item', () => get()!.entries.splice(i, 1));
+        if (prev) focusEntry(it.id, prev.id);
+        else title.focus({ preventScroll: true });
+      } else if (e.key === 'ArrowUp' && i > 0 && input.selectionStart === 0) {
+        e.preventDefault();
+        focusEntry(it.id, l.entries[i - 1]!.id);
+      } else if (e.key === 'ArrowDown' && i < l.entries.length - 1 && input.selectionEnd === input.value.length) {
+        e.preventDefault();
+        focusEntry(it.id, l.entries[i + 1]!.id);
+      }
+    });
+    del.addEventListener('click', () =>
+      commit('item', () => {
+        const l = get()!;
+        l.entries = l.entries.filter((x) => x.id !== entryId);
+      }),
+    );
+    return { li, box, input };
+  }
+
+  wire(el, it.id, grip);
+  return {
+    el,
+    body,
+    sync(next) {
+      const l = next as ListItem;
+      place(el, l);
+      title.placeholder = t.list.title;
+      if (title.value !== l.title) title.value = l.title;
+      addBtn.replaceChildren(h('span', { html: icon('plus') }), t.list.add);
+      clearBtn.title = t.list.clearDone;
+      clearBtn.setAttribute('aria-label', t.list.clearDone);
+      clearBtn.hidden = !l.entries.some((e) => e.done);
+      const keep = new Set<string>();
+      let prevRow: Element | null = null;
+      for (const entry of l.entries) {
+        keep.add(entry.id);
+        let row = rows.get(entry.id);
+        if (!row) rows.set(entry.id, (row = makeRow(entry.id)));
+        row.li.classList.toggle('is-done', entry.done);
+        row.box.setAttribute('aria-checked', String(entry.done));
+        row.box.setAttribute('aria-label', entry.text || t.list.entry);
+        row.input.placeholder = t.list.entry;
+        if (row.input.value !== entry.text) row.input.value = entry.text;
+        const ta = row.input;
+        requestAnimationFrame(() => autosize(ta));
+        keepOrder(ul, row.li, prevRow);
+        prevRow = row.li;
+      }
+      for (const [id, row] of rows)
+        if (!keep.has(id)) {
+          row.li.remove();
+          rows.delete(id);
+        }
+    },
+  };
+}
+
+function addEntry(listId: string, after: number) {
+  const id = uid();
+  commit('item', () => (find(listId) as ListItem).entries.splice(after + 1, 0, { id, text: '', done: false }));
+  focusEntry(listId, id);
+}
+
+function focusEntry(listId: string, entryId: string) {
+  const input = views.get(listId)?.el.querySelector<HTMLTextAreaElement>(`[data-entry="${entryId}"] .entry-text`);
+  input?.focus({ preventScroll: true });
+  const n = input?.value.length ?? 0;
+  input?.setSelectionRange(n, n);
+}
+
+function autosize(ta: HTMLTextAreaElement) {
+  if (!ta.isConnected) return;
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight}px`;
+}
+
+/* ── Select, drag (anywhere on the card), resize ── */
+function wire(el: HTMLElement, id: string, grip: HTMLElement) {
+  el.addEventListener('pointerdown', (e) => {
+    const mat = el.closest('.mat');
+    if (e.button !== 0 || !mat?.classList.contains('tool-select') || mat.classList.contains('is-space')) return;
+    const target = e.target as HTMLElement;
+    select(id);
+    if (target.closest('button')) return;
+    const field = target.closest<HTMLInputElement | HTMLTextAreaElement>('textarea, input');
+    if (field && document.activeElement === field) return; // already editing: normal text selection
+
+    const it = find(id);
+    if (!it) return;
+    e.preventDefault(); // don't focus yet: a drag shouldn't start typing
+    const resizing = target === grip;
+    const z = state.camera.z;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    const ox = it.x;
+    const oy = it.y;
+    const ow = it.w;
+    let moved = false;
+    bringToFront(id);
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const dx = (ev.clientX - sx) / z;
+      const dy = (ev.clientY - sy) / z;
+      if (!moved && Math.hypot(dx * z, dy * z) < 4) return;
+      if (!moved) {
+        moved = true;
+        el.classList.add(resizing ? 'is-resizing' : 'is-dragging');
+        document.dispatchEvent(new CustomEvent('item:grab', { detail: id }));
+      }
+      const cur = find(id);
+      if (!cur) return;
+      if (resizing) cur.w = clamp(ow + dx, MIN_W, MAX_W);
+      else {
+        cur.x = ox + dx;
+        cur.y = oy + dy;
+      }
+      place(el, cur);
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', onMove);
+      removeEventListener('pointerup', onUp);
+      removeEventListener('pointercancel', onUp);
+      el.classList.remove('is-dragging', 'is-resizing');
+      const cur = find(id);
+      if (!cur) return;
+      if (moved) {
+        const next = { x: cur.x, y: cur.y, w: cur.w };
+        // restore, then commit so the move is one undo step
+        Object.assign(cur, { x: ox, y: oy, w: ow });
+        commit('item', () => Object.assign(find(id)!, next));
+      } else if (field) {
+        field.focus({ preventScroll: true });
+        const n = field.value.length;
+        field.setSelectionRange(n, n);
+      }
+    };
+    addEventListener('pointermove', onMove);
+    addEventListener('pointerup', onUp);
+    addEventListener('pointercancel', onUp);
+  });
+}
+
+function bringToFront(id: string) {
+  const i = state.items.findIndex((x) => x.id === id);
+  if (i < 0 || i === state.items.length - 1) return;
+  // Stacking order isn't worth its own undo step; it rides along with the next change.
+  const [it] = state.items.splice(i, 1);
+  state.items.push(it!);
+  layer.append(views.get(id)!.el);
+}
+
+export function select(id: string | null) {
+  if (selected === id) return;
+  if (selected) views.get(selected)?.el.classList.remove('is-selected');
+  selected = id;
+  if (id) views.get(id)?.el.classList.add('is-selected');
+}
+export const selectedId = () => selected;
+
+export function remove(id: string) {
+  const v = views.get(id);
+  if (!v) return;
+  if (document.activeElement && v.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  commit('item', (s) => (s.items = s.items.filter((i) => i.id !== id)));
+  react('deleted');
+}
+
+/* ── Creating ── */
+/**
+ * Somewhere near the middle of the view that doesn't cover another card. If the view is
+ * full, the nearest free space beyond it (and the camera glides over to show it).
+ */
+function spawnPoint(w: number, hgt: number) {
+  const { w: vw, h: vh } = viewSize();
+  const c = toWorld(vw / 2, vh / 2);
+  const taken = boxes();
+  const tl = toWorld(16, 90); // stay clear of the top bar
+  const br = toWorld(vw - 16, vh - 110); // …and the dock
+  const inView = (x: number, y: number) => x >= tl.x && x + w <= br.x && y >= tl.y && y + hgt <= br.y;
+  const clear = (x: number, y: number) =>
+    taken.every((b) => x + w + 24 < b.l || x - 24 > b.r || y + hgt + 24 < b.t || y - 24 > b.b);
+  // Walk outward in a spiral from the centre until there's room.
+  const spots: { x: number; y: number }[] = [];
+  for (let i = 0; i < 160; i++) {
+    const a = i * 2.4;
+    const r = i * 24;
+    spots.push({ x: c.x - w / 2 + Math.cos(a) * r, y: c.y - hgt / 2 + Math.sin(a) * r * 0.75 });
+  }
+  const seen = spots.find((p) => inView(p.x, p.y) && clear(p.x, p.y));
+  if (seen) return seen;
+  const beyond = spots.find((p) => clear(p.x, p.y));
+  if (beyond) {
+    const cam = centreOn(beyond.x + w / 2, beyond.y + hgt / 2);
+    flyTo(cam.x, cam.y, cam.z);
+    return beyond;
+  }
+  return { x: c.x - w / 2 + (Math.random() - 0.5) * 80, y: c.y - hgt / 2 + (Math.random() - 0.5) * 80 };
+}
+
+export function addNote() {
+  const w = 230;
+  const p = spawnPoint(w, 150);
+  const id = uid();
+  const tilt = pick([-3, -2, -1.5, 1.5, 2, 3]);
+  commit('item', (s) =>
+    s.items.push({ id, kind: 'note', x: p.x, y: p.y, w, r: tilt, color: pick(['yellow', 'pink', 'blue', 'green']), text: '' }),
+  );
+  select(id);
+  pop(id);
+  views.get(id)?.el.querySelector('textarea')?.focus({ preventScroll: true });
+}
+
+export function addList() {
+  const w = 270;
+  const p = spawnPoint(w, 170);
+  const id = uid();
+  const entry = uid();
+  commit('item', (s) =>
+    s.items.push({
+      id,
+      kind: 'list',
+      x: p.x,
+      y: p.y,
+      w,
+      r: pick([-1.5, -1, 1, 1.5]),
+      color: 'white',
+      title: '',
+      entries: [{ id: entry, text: '', done: false }],
+    }),
+  );
+  select(id);
+  pop(id);
+  views.get(id)?.el.querySelector<HTMLInputElement>('.list-title')?.focus({ preventScroll: true });
+}
+
+function pop(id: string) {
+  if (reducedMotion()) return;
+  views.get(id)?.body.animate(
+    [
+      { transform: 'scale(0.6)', opacity: 0 },
+      { transform: 'scale(1.04)', opacity: 1, offset: 0.6 },
+      { transform: 'scale(1)' },
+    ],
+    { duration: 420, easing: 'cubic-bezier(.3,.7,.4,1)' },
+  );
+}
+
+/* ── For Bug and "show everything" ── */
+export function boxes() {
+  return state.items.map((it) => {
+    const hgt = views.get(it.id)?.el.offsetHeight ?? 160;
+    return { l: it.x, t: it.y, r: it.x + it.w, b: it.y + hgt };
+  });
+}
+
+export const elements = () => [...views.entries()].map(([id, v]) => ({ id, el: v.el }));
+
+/**
+ * Bug shoves a card: it slides `dx` screen pixels, wobbles, and drifts back home after
+ * `hold` ms. Purely visual: the note's saved position never changes.
+ */
+export function nudge(id: string, dx: number, hold: number) {
+  const v = views.get(id);
+  if (!v || v.el.classList.contains('is-dragging')) return;
+  const z = state.camera.z;
+  if (!v.nudge) {
+    v.nudge = { x: new Spring(0, 300, 18), r: new Spring(0, 260, 12), hold: 0 };
+    const n = v.nudge;
+    animate((dt) => {
+      if (n.hold > 0) {
+        n.hold -= dt * 1000;
+        if (n.hold <= 0) {
+          n.x.target = 0;
+          n.r.target = 0;
+          n.x.stiffness = 40;
+          n.x.damping = 12;
+        }
+      }
+      n.x.step(dt);
+      n.r.step(dt);
+      v.body.style.translate = `${n.x.value.toFixed(2)}px 0`;
+      v.body.style.rotate = `${n.r.value.toFixed(2)}deg`;
+      if (n.hold <= 0 && n.x.settled && n.r.settled) {
+        v.body.style.translate = '';
+        v.body.style.rotate = '';
+        v.nudge = undefined;
+        return false;
+      }
+      return true;
+    });
+  }
+  const n = v.nudge;
+  n.x.stiffness = 300;
+  n.x.damping = 18;
+  n.x.target += dx / z;
+  n.x.velocity += (dx / z) * 6;
+  n.r.velocity += Math.sign(dx) * 40;
+  n.hold = Math.max(n.hold, hold);
+}

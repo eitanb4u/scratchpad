@@ -1,0 +1,11 @@
+{
+  "name": "Scratchpad · Bug's home",
+  "short_name": "Scratchpad",
+  "description": "Floating notes, lists, a whiteboard and a launcher for your apps, looked after by Bug the cat.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2d6b4d",
+  "theme_color": "#2d6b4d",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
