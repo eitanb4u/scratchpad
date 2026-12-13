@@ -1,7 +1,7 @@
 /** Routes pointer, wheel and touch input on the mat to panning, zooming and drawing. */
 import { panBy, zoomAt, apply } from './camera';
 import { begin, type Tool } from './ink';
-import { select } from './items';
+import { addText, select } from './items';
 import { state } from './store';
 import { typing } from './util';
 
@@ -50,6 +50,15 @@ export function initBoard(el: HTMLElement) {
       }
     }
     const onItem = (e.target as HTMLElement).closest('.item');
+    // Text tool: click an empty spot to start writing there; click away to finish.
+    if (tool === 'text' && e.button === 0 && !spaceHeld) {
+      if (onItem) return; // a text card: its own field takes the click
+      e.preventDefault();
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest('.mat .item')) active.blur();
+      else addText(e.clientX, e.clientY);
+      return;
+    }
     const wantsPan = e.button === 1 || spaceHeld || (tool === 'select' && !onItem && e.button === 0);
     if (wantsPan) {
       if (onItem && !spaceHeld && e.button !== 1) return;
@@ -63,7 +72,7 @@ export function initBoard(el: HTMLElement) {
       mat.setPointerCapture(e.pointerId);
       return;
     }
-    if (tool !== 'select' && e.button === 0) {
+    if (tool !== 'select' && tool !== 'text' && e.button === 0) {
       e.preventDefault();
       mat.setPointerCapture(e.pointerId);
       session = begin(tool, e);

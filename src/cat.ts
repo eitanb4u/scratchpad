@@ -291,7 +291,7 @@ export function initBug(layer: HTMLElement) {
 
   /** Curl up on a note if there's one in view, otherwise right here. */
   async function goNap(g: number): Promise<void> {
-    const spot = elements().find(({ el }) => onScreen(rect(el)) && !editingIn(el));
+    const spot = elements().find(({ el }) => el.dataset.kind !== 'text' && onScreen(rect(el)) && !editingIn(el));
     if (spot) {
       const r = rect(spot.el);
       const tx = clamp((r.l + r.r) / 2 + (Math.random() - 0.5) * (r.r - r.l) * 0.3, r.l + w / 2, r.r - w / 2);

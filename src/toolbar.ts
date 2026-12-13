@@ -5,7 +5,7 @@ import { icon, BUG_FACE } from './icons';
 import { commit, state, undo, redo, canUndo, canRedo, on } from './store';
 import { brush, INK_COLORS, INK_SIZES, inkBoxes, type Tool } from './ink';
 import { currentTool, onTool, setTool } from './board';
-import { addImages, addList, addNote, boxes, remove, selectedId } from './items';
+import { addImages, addList, addNote, boxes, remove, restyleEditingText, selectedId } from './items';
 import { cycle, tabsElement } from './boards';
 import { zoomBy, resetZoom, fitAll, onCamera } from './camera';
 import { popover, toast, confirmDialog } from './ui';
@@ -64,6 +64,7 @@ export function build() {
     toolBtn('rect', t.tools.rect, 'R'),
     toolBtn('ellipse', t.tools.ellipse, 'O'),
     toolBtn('arrow', t.tools.arrow, 'A'),
+    toolBtn('text', t.tools.text, 'T'),
     h('span', { class: 'tb-sep' }),
     actionBtn(`${t.tools.note} (N)`, 'note', addNote, { class: 'tb-btn tb-add' }),
     actionBtn(`${t.tools.list} (L)`, 'list', addList, { class: 'tb-btn tb-add' }),
@@ -84,6 +85,7 @@ export function build() {
       onclick: () => {
         brush.color = c;
         syncBrush();
+        restyleEditingText();
       },
     }),
   );
@@ -99,12 +101,15 @@ export function build() {
         onclick: () => {
           brush.size = s;
           syncBrush();
+          restyleEditingText();
         },
       },
       h('i', { style: `--s:${Math.min(16, s + 2)}px` }),
     ),
   );
   const brushBar = h('div', { class: 'pill brush', hidden: true }, ...swatches, h('span', { class: 'tb-sep' }), ...sizes);
+  // Keep the focus where it is, so you can restyle a text while writing it.
+  brushBar.addEventListener('mousedown', (e) => e.preventDefault());
 
   const zoom = h(
     'div',
@@ -284,6 +289,7 @@ function shortcuts() {
     KeyP: () => setTool('pen'),
     KeyH: () => setTool('marker'),
     KeyE: () => setTool('eraser'),
+    KeyT: () => setTool('text'),
     KeyR: () => setTool('rect'),
     KeyO: () => setTool('ellipse'),
     KeyA: () => setTool('arrow'),

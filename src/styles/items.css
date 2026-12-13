@@ -292,3 +292,51 @@
 .photo .item-bar { top: 18px; inset-inline: 18px; justify-content: flex-end; }
 .photo .item-btn { background: rgb(255 255 255 / 0.85); color: var(--ink-2); box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
 .photo .item-resize::after { border-color: var(--ink-3); }
+
+/* ── Text on the mat ── */
+.text .item-body {
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: none;
+}
+.text-sizer {
+  display: inline-grid;
+  vertical-align: top;
+  min-width: 1ch;
+}
+/* The invisible copy and the field share one grid cell, so the field grows with the copy. */
+.text-sizer::after,
+.text-field {
+  grid-area: 1 / 1;
+  font: 700 var(--text-size, 28px) / 1.2 var(--font);
+  letter-spacing: -0.01em;
+  white-space: pre;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.text-sizer::after {
+  content: attr(data-value);
+  visibility: hidden;
+}
+.text-field {
+  width: 100%;
+  min-width: 2ch;
+  overflow: hidden;
+  resize: none;
+  background: none;
+  outline: none;
+  color: var(--text-ink, #fff);
+  caret-color: var(--text-ink, #fff);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  cursor: inherit;
+}
+.text-field::placeholder { color: rgb(255 255 255 / 0.45); text-shadow: none; }
+.text-field:focus { cursor: text; }
+.text .item-body:has(.text-field:focus) { outline: 1.5px dashed rgb(255 255 255 / 0.55); outline-offset: 2px; }
+/* the hover bar floats just above the words */
+.text .item-bar { top: auto; bottom: 100%; inset-inline: 0; padding-bottom: 6px; justify-content: flex-start; gap: 8px; }
+.text .swatches { margin-inline-end: 0; }
+.text .item-btn { background: rgb(255 255 255 / 0.9); box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.swatch.ink-dot { border-color: rgb(0 0 0 / 0.25); }
+.text .item-resize::after { border-color: rgb(255 255 255 / 0.8); }

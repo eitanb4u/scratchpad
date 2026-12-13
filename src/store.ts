@@ -76,6 +76,13 @@ export function commit(why: string, fn: (s: State) => void, opts: { undo?: boole
   save();
 }
 
+/** Drop undo steps that would change nothing (a text box opened and left empty). */
+export function tidyHistory() {
+  const h = hist();
+  const now = snapshot();
+  while (h.past.length && h.past[h.past.length - 1] === now) h.past.pop();
+}
+
 /** Break any running merge, so the next edit starts its own undo step. */
 export const seal = () => (lastKey = '');
 

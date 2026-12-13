@@ -45,7 +45,21 @@ export interface ImageItem {
   caption: string;
 }
 
-export type Item = NoteItem | ListItem | ImageItem;
+/** Words written straight onto the mat, in a pen colour and size. Its width follows the text. */
+export interface TextItem {
+  id: string;
+  kind: 'text';
+  x: number;
+  y: number;
+  w: number; // not used for layout: the text sets its own width
+  r: number;
+  color: NoteColor; // unused for text
+  text: string;
+  ink: string; // text colour, one of the pen colours
+  size: number; // font size in world px
+}
+
+export type Item = NoteItem | ListItem | ImageItem | TextItem;
 
 export interface Stroke {
   id: string;

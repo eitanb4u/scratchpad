@@ -80,7 +80,11 @@
 
 /* While drawing, notes don't catch the pointer: you draw right over them. */
 .mat:not(.tool-select) .item { pointer-events: none; }
+/* …except text, which the text tool clicks into to keep writing. */
+.mat.tool-text .item.text { pointer-events: auto; }
+.mat.tool-text { cursor: text; }
 .mat:not(.tool-select) .item .item-bar { opacity: 0 !important; }
+.mat:not(.tool-select) .item-resize { display: none; }
 
 /* Dragging picture files over the mat */
 .mat.is-dropping::after {

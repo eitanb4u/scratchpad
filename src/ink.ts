@@ -5,12 +5,16 @@ import { toWorld } from './camera';
 import { keepOrder, uid } from './util';
 
 export type DrawTool = 'pen' | 'marker' | 'eraser' | 'rect' | 'ellipse' | 'arrow';
-export type Tool = 'select' | DrawTool;
+export type Tool = 'select' | 'text' | DrawTool;
 
 export const INK_COLORS = ['#ffffff', '#1d1d1f', '#ffd43b', '#f5a352', '#ff5f57', '#4dabf7', '#f783ac', '#8ce99a'];
 export const INK_SIZES = [2, 4, 8, 14];
 
 export const brush = { color: INK_COLORS[0]!, size: INK_SIZES[1]! };
+
+/** Font size for each pen size, from small label to title. */
+export const TEXT_SIZES: Record<number, number> = { 2: 20, 4: 28, 8: 44, 14: 72 };
+export const textSize = (penSize: number) => TEXT_SIZES[penSize] ?? 28;
 
 const NS = 'http://www.w3.org/2000/svg';
 let svg: SVGSVGElement;

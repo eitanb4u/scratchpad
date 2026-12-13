@@ -34,6 +34,12 @@ function item(v: unknown): Item | null {
       .map((e) => ({ id: id(e.id), text: str(e.text, 2000), done: e.done === true }));
     return { ...base, kind: 'list', title: str(v.title, 500), entries };
   }
+  if (v.kind === 'text') {
+    const ink = typeof v.ink === 'string' && /^#[0-9a-f]{3,8}$/i.test(v.ink) ? v.ink : '#ffffff';
+    const text = str(v.text, 5000);
+    if (!text.trim()) return null;
+    return { ...base, w: 0, r: 0, kind: 'text', color: 'white', text, ink, size: Math.round(Math.min(240, Math.max(12, num(v.size, 28)))) };
+  }
   if (image && typeof v.image === 'string' && v.image)
     return { ...base, kind: 'image', color: 'white', image: v.image.slice(0, 64), aspect: Math.min(20, Math.max(0.05, num(v.aspect, 0.75))), caption: str(v.caption, 300) };
   return null;

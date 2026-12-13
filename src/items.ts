@@ -1,17 +1,20 @@
 /** Floating cards (sticky notes, checklists, polaroids): rendering, dragging, editing, Bug's nudges. */
-import type { ImageItem, Item, ListItem, NoteColor, NoteItem } from './types';
-import { commit, flush, seal, state } from './store';
+import type { ImageItem, Item, ListItem, NoteColor, NoteItem, TextItem } from './types';
+import { commit, flush, seal, state, tidyHistory } from './store';
 import { t } from './i18n';
 import { h, keepOrder, pick, uid } from './util';
 import { icon } from './icons';
 import { centreOn, flyTo, toWorld, viewSize } from './camera';
 import { Spring, animate, clamp, reducedMotion } from './spring';
 import { prepare, store as storeImage, url as imageUrl } from './images';
+import { INK_COLORS, brush, textSize } from './ink';
 import { toast } from './ui';
 
 const COLORS: NoteColor[] = ['yellow', 'pink', 'blue', 'green', 'white'];
 /** How narrow / wide a card can be resized, by kind. */
-const LIMITS: Record<Item['kind'], [number, number]> = { note: [170, 640], list: [170, 640], image: [120, 1600] };
+const LIMITS: Record<Item['kind'], [number, number]> = { note: [170, 640], list: [170, 640], image: [120, 1600], text: [0, 0] };
+const TEXT_MIN = 12;
+const TEXT_MAX = 240;
 
 interface View {
   el: HTMLElement;
@@ -43,7 +46,7 @@ export function render() {
     let v = views.get(it.id);
     if (!v || v.el.dataset.kind !== it.kind) {
       v?.el.remove();
-      v = it.kind === 'note' ? makeNote(it) : it.kind === 'list' ? makeList(it) : makeImage(it);
+      v = it.kind === 'note' ? makeNote(it) : it.kind === 'list' ? makeList(it) : it.kind === 'image' ? makeImage(it) : makeText(it);
       views.set(it.id, v);
     }
     v.sync(it);
@@ -60,13 +63,26 @@ export function render() {
 
 function place(el: HTMLElement, it: Item) {
   el.style.transform = `translate(${it.x}px, ${it.y}px) rotate(${it.r}deg)`;
-  el.style.width = `${it.w}px`;
+  if (it.kind === 'text') {
+    el.style.setProperty('--text-size', `${it.size}px`);
+    el.style.setProperty('--text-ink', it.ink);
+  } else el.style.width = `${it.w}px`;
   COLORS.forEach((c) => el.classList.toggle(`is-${c}`, it.color === c));
 }
 
 /* ── Shared chrome: the little bar with colors + delete, the resize grip ── */
-function chrome(it: Item, extra: HTMLElement[] = [], colours = true) {
-  const dots = (colours ? COLORS : []).map((c) =>
+function chrome(it: Item, extra: HTMLElement[] = [], colours: 'paper' | 'ink' | 'none' = 'paper') {
+  const inkDots = (colours === 'ink' ? INK_COLORS : []).map((c) =>
+    h('button', {
+      class: 'swatch ink-dot',
+      type: 'button',
+      style: `--sw:${c}`,
+      title: c,
+      'aria-label': `${t.tools.color} ${c}`,
+      onclick: () => commit('item', () => ((find(it.id) as TextItem).ink = c)),
+    }),
+  );
+  const dots = (colours === 'paper' ? COLORS : []).map((c) =>
     h('button', {
       class: `swatch is-${c}`,
       type: 'button',
@@ -84,7 +100,7 @@ function chrome(it: Item, extra: HTMLElement[] = [], colours = true) {
     html: icon('trash'),
     onclick: () => remove(it.id),
   });
-  const bar = h('div', { class: 'item-bar' }, h('div', { class: 'swatches' }, ...dots), ...extra, del);
+  const bar = h('div', { class: 'item-bar' }, h('div', { class: 'swatches' }, ...dots, ...inkDots), ...extra, del);
   const grip = h('span', { class: 'item-resize', 'aria-hidden': 'true' });
   return { bar, grip };
 }
@@ -228,12 +244,75 @@ function makeList(it: ListItem): View {
   };
 }
 
+/**
+ * Text written on the mat. A textarea inside a grid with an invisible copy of its text,
+ * so the box grows to fit what you type, both wider and taller.
+ */
+function makeText(it: TextItem): View {
+  const field = h('textarea', { class: 'text-field', dir: 'auto', rows: 1, spellcheck: 'false', wrap: 'off' }) as HTMLTextAreaElement;
+  const sizer = h('div', { class: 'text-sizer' }, field);
+  const { bar, grip } = chrome(it, [], 'ink');
+  const body = h('div', { class: 'item-body' }, bar, sizer, grip);
+  const el = h('div', { class: 'item text', 'data-id': it.id, 'data-kind': 'text' }, body);
+  const mirror = () => (sizer.dataset.value = `${field.value} `);
+
+  field.addEventListener('input', () => {
+    mirror();
+    commit('text', () => ((find(it.id) as TextItem).text = field.value), { merge: `text:${it.id}` });
+  });
+  field.addEventListener('focus', () => select(it.id));
+  field.addEventListener('blur', () => {
+    seal();
+    // Clicked away from an empty text: it was never really there.
+    if (!field.value.trim() && find(it.id)) {
+      commit('item', (s) => (s.items = s.items.filter((i) => i.id !== it.id)), { undo: false });
+      tidyHistory();
+    }
+  });
+
+  wire(el, it.id, grip);
+  return {
+    el,
+    body,
+    sync(next) {
+      const n = next as TextItem;
+      place(el, n);
+      field.placeholder = t.text.placeholder;
+      if (field.value !== n.text) field.value = n.text;
+      mirror();
+    },
+  };
+}
+
+/** Start writing at a screen point, in the pen's colour and size. */
+export function addText(sx: number, sy: number) {
+  const size = textSize(brush.size);
+  const p = toWorld(sx, sy);
+  const id = uid();
+  // Same merge key as typing, so "made a text and typed in it" is one undo step.
+  commit(
+    'item',
+    (s) => s.items.push({ id, kind: 'text', x: p.x - 4, y: p.y - size * 0.75, w: 0, r: 0, color: 'white', text: '', ink: brush.color, size }),
+    { merge: `text:${id}` },
+  );
+  select(id);
+  views.get(id)?.el.querySelector('textarea')?.focus({ preventScroll: true });
+}
+
+/** The brush bar was used while writing: restyle the text being edited. */
+export function restyleEditingText() {
+  const el = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.item.text');
+  const id = el?.dataset.id;
+  if (!id || !find(id)) return;
+  commit('item', () => Object.assign(find(id)!, { ink: brush.color, size: textSize(brush.size) }), { merge: `style:${id}` });
+}
+
 /** A polaroid: the picture, a strip of tape, and a caption you can type under it. */
 function makeImage(it: ImageItem): View {
   const img = h('img', { class: 'photo-img', alt: '', draggable: 'false' }) as HTMLImageElement;
   const frame = h('div', { class: 'photo-frame' }, img);
   const caption = h('input', { class: 'photo-caption', type: 'text', dir: 'auto', maxlength: 300 }) as HTMLInputElement;
-  const { bar, grip } = chrome(it, [], false);
+  const { bar, grip } = chrome(it, [], 'none');
   const body = h('div', { class: 'item-body' }, bar, frame, caption, grip);
   const el = h('div', { class: 'item photo', 'data-id': it.id, 'data-kind': 'image' }, body);
   img.addEventListener('dragstart', (e) => e.preventDefault());
@@ -308,6 +387,9 @@ function wire(el: HTMLElement, id: string, grip: HTMLElement) {
     const ox = it.x;
     const oy = it.y;
     const ow = it.w;
+    const isText = it.kind === 'text';
+    const os = isText ? it.size : 0;
+    const ew = el.offsetWidth || 1; // text: on-screen width when the drag began
     let moved = false;
     bringToFront(id);
 
@@ -323,7 +405,8 @@ function wire(el: HTMLElement, id: string, grip: HTMLElement) {
       }
       const cur = find(id);
       if (!cur) return;
-      if (resizing) cur.w = clamp(ow + dx, ...LIMITS[cur.kind]);
+      if (resizing && cur.kind === 'text') cur.size = Math.round(clamp((os * (ew + dx * z)) / ew, TEXT_MIN, TEXT_MAX));
+      else if (resizing) cur.w = clamp(ow + dx, ...LIMITS[cur.kind]);
       else {
         cur.x = ox + dx;
         cur.y = oy + dy;
@@ -339,9 +422,9 @@ function wire(el: HTMLElement, id: string, grip: HTMLElement) {
       const cur = find(id);
       if (!cur) return;
       if (moved) {
-        const next = { x: cur.x, y: cur.y, w: cur.w };
+        const next = { x: cur.x, y: cur.y, w: cur.w, ...(cur.kind === 'text' ? { size: cur.size } : {}) };
         // restore, then commit so the move is one undo step
-        Object.assign(cur, { x: ox, y: oy, w: ow });
+        Object.assign(cur, { x: ox, y: oy, w: ow, ...(isText ? { size: os } : {}) });
         commit('item', () => Object.assign(find(id)!, next));
       } else if (field) {
         field.focus({ preventScroll: true });
@@ -510,8 +593,10 @@ function pop(id: string) {
 /* ── For Bug and "show everything" ── */
 export function boxes() {
   return state.items.map((it) => {
-    const hgt = views.get(it.id)?.el.offsetHeight ?? 160;
-    return { l: it.x, t: it.y, r: it.x + it.w, b: it.y + hgt };
+    const el = views.get(it.id)?.el;
+    const hgt = el?.offsetHeight ?? 160;
+    const w = it.kind === 'text' ? (el?.offsetWidth ?? it.w) : it.w;
+    return { l: it.x, t: it.y, r: it.x + w, b: it.y + hgt };
   });
 }
 

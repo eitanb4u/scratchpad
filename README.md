@@ -1,6 +1,6 @@
 # Scratchpad · Bug's home
 
-A scratchpad that runs in your browser: floating sticky notes, checklists, pictures, a whiteboard you draw on with the mouse, as many boards as you like, and a launcher for the apps and websites you use most.
+A scratchpad that runs in your browser: floating sticky notes, checklists, pictures, text, a whiteboard you draw on with the mouse, as many boards as you like, and a launcher for the apps and websites you use most.
 
 It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitanmakes.com). This is his home. He wanders around, pushes your notes off the desk, chases your pen while you draw and naps on a note when you're away.
 
@@ -13,6 +13,7 @@ It's looked after by **Bug**, the orange cat from [eitanmakes.com](https://eitan
 - **Endless cutting mat.** Pan by dragging the empty mat (or holding Space), zoom with the mouse wheel. Four mat colours: green, graphite, blue, clay.
 - **Boards.** Keep separate boards for separate things (Hardware, Work, Ideas…) as tabs at the top. Click a tab to switch, double-click to rename, right-click to delete, ＋ to add one. `Ctrl+←` / `Ctrl+→` flips through them. Each board remembers where you were looking. The launcher is the same on every board.
 - **Sticky notes.** Five paper colours, drag them anywhere, resize from the corner. Paste text on the mat and it becomes a note.
+- **Text on the mat.** Pick the text tool (`T`) and click anywhere to write titles and labels right on the mat, in the pen's colours and sizes. Change the colour or size while you type, drag the corner to make it bigger or smaller later, and click into it to keep writing.
 - **Pictures.** Add photos and screenshots as polaroids with a caption: use the picture button, drag files onto the mat, or paste with `Ctrl+V`. Big pictures are scaled down to 2000px on the long side to save space; small ones are kept as they are.
 - **Checklists.** Enter adds an item, Backspace on an empty item removes it, and one click clears everything you've ticked off.
 - **Whiteboard.** Pen, highlighter, eraser, boxes, circles and arrows, in eight colours and four sizes. Hold Shift for straight lines, squares and circles. Undo and redo cover everything.
@@ -60,6 +61,7 @@ Clearing your browser's site data deletes your boards, so keep a backup.
 | --- | --- |
 | `V` `P` `H` `E` | Select, pen, highlighter, eraser |
 | `R` `O` `A` | Box, circle, arrow |
+| `T` | Text |
 | `N` / `L` / `I` | New note / list / picture |
 | `Ctrl+V` | Paste a picture or text |
 | `Ctrl+←` / `Ctrl+→` | Previous / next board |
